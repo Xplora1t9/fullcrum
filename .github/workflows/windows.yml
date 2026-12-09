@@ -24,23 +24,23 @@ jobs:
       matrix:
         include:
           - dir: player/windows
-            tag: player-win
-            title: Elohim 777 Player for Windows
+            tag: player-windows
+            title: Elohim 777 Player for Windows 8 and 10
           - dir: gallery/windows
-            tag: gallery-win
-            title: Elohim 777 Gallery for Windows
+            tag: gallery-windows
+            title: Elohim 777 Gallery for Windows 8 and 10
           - dir: notepen/windows
-            tag: notepen-win
-            title: Elohim 777 Notepen for Windows
+            tag: notepen-windows
+            title: Elohim 777 Notepen for Windows 8 and 10
           - dir: kitchen/windows
-            tag: kitchen-win
-            title: Elohim 777 Kitchen for Windows
+            tag: kitchen-windows
+            title: Elohim 777 Kitchen for Windows 8 and 10
           - dir: monitor/windows
-            tag: monitor-win
-            title: Elohim Monitor for Windows
+            tag: monitor-windows
+            title: Elohim Monitor for Windows 8 and 10
           - dir: pad/windows
-            tag: pad-win
-            title: Elohim 777 Pad for Windows
+            tag: pad-windows
+            title: Elohim 777 Pad for Windows 8 and 10
     steps:
       - uses: actions/checkout@v4
 
@@ -73,6 +73,6 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ matrix.tag }}-${{ github.run_number }}
-          name: ${{ matrix.title }} ${{ github.run_number }}
+          tag_name: ${{ matrix.tag }}
+          name: ${{ matrix.title }}
           files: ${{ runner.temp }}/out/*.exe

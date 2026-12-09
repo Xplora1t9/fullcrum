@@ -48,6 +48,6 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-v${{ github.run_number }}
-          name: Elohim 777 Player ${{ github.run_number }}
+          tag_name: player-android
+          name: Elohim 777 Player for Android
           files: elohim777-player.apk
