@@ -1,0 +1,40 @@
+{
+  "name": "elohim777-gallery",
+  "productName": "ELOHIM 777 GALLERY",
+  "version": "1.0.0",
+  "description": "ELOHIM 777 GALLERY for Windows",
+  "main": "electron/main.js",
+  "author": "Elohim 777",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.elohim777.gallery.pc",
+    "productName": "ELOHIM 777 GALLERY",
+    "directories": { "output": "dist" },
+    "files": ["electron/**/*", "app/**/*", "package.json"],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "requestedExecutionLevel": "requireAdministrator",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ELOHIM 777 GALLERY",
+      "artifactName": "Elohim777-Gallery-Setup.${ext}"
+    }
+  }
+}

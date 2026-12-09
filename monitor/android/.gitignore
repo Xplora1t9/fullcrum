@@ -1,0 +1,9 @@
+.gradle/
+/build/
+app/build/
+local.properties
+*.apk
+.idea/
+node_modules/
+windows/node_modules/
+windows/dist/

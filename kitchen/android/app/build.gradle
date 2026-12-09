@@ -6,12 +6,21 @@ android {
     namespace 'com.elohim777.kitchen'
     compileSdk 34
 
+    signingConfigs {
+        debug {
+            storeFile file("${rootDir}/debug.keystore")
+            storePassword "elohim777"
+            keyAlias "elohim"
+            keyPassword "elohim777"
+        }
+    }
+
     defaultConfig {
         applicationId "com.elohim777.kitchen"
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
     }
 
     buildTypes {

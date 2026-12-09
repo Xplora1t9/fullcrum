@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="autumn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Michael Aldo Kitchen</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Outfit:wght@380;520&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#2a2118; --paper:#f3e6d0; --paper-2:#fff8ee; --line:#d9bc90;
+    --accent:#9c3b2e; --gold:#a67c3d; --muted:#7a6856; --card:#fffaf3;
+    --vein:rgba(166,124,61,.28);
+  }
+  html[data-theme="lapis"]{
+    --ink:#f4ecd8; --paper:#07111f; --paper-2:#10243f; --line:rgba(227,197,109,.35);
+    --accent:#e4c56d; --gold:#f3e0a2; --muted:#b7c4d8; --card:#0d1e36;
+    --vein:rgba(227,197,109,.55);
+  }
+  html[data-theme="flame"]{
+    --ink:#fff4ea; --paper:#2a0c0c; --paper-2:#4a1410; --line:#8a3024;
+    --accent:#ffb085; --gold:#ffd0a8; --muted:#e7b8a4; --card:#3a1210;
+    --vein:rgba(255,176,133,.45);
+  }
+  html[data-theme="lime"]{
+    --ink:#14210f; --paper:#e7f2d4; --paper-2:#f7ffe9; --line:#b7d48a;
+    --accent:#3d7a16; --gold:#6a9a2e; --muted:#5d6e48; --card:#fbfff4;
+    --vein:rgba(61,122,22,.28);
+  }
+  html[data-theme="night"]{
+    --ink:#f3ecdf; --paper:#14120f; --paper-2:#221e18; --line:#3a342c;
+    --accent:#e4c56d; --gold:#c7a15a; --muted:#b3a894; --card:#1c1914;
+    --vein:rgba(199,161,90,.35);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0; min-height:100%;}
+  body{
+    font-family:Outfit, sans-serif; color:var(--ink); background:var(--paper);
+    min-height:100dvh;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.55;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='70' viewBox='0 0 140 70'><path d='M0 70c18-28 32-42 50-42s32 14 50 42c18-28 32-42 50-42' fill='none' stroke='%23a67c3d' stroke-width='1.2'/><path d='M-20 70c18-22 30-34 48-34s30 12 48 34 30-34 48-34' fill='none' stroke='%239c3b2e' stroke-width='.7' opacity='.55'/></svg>");
+    background-size:140px 70px;
+  }
+  html[data-theme="lapis"] body{
+    background:
+      linear-gradient(118deg, transparent 0 42%, var(--vein) 42.15%, transparent 42.7% 61%, var(--vein) 61.2%, transparent 62%),
+      linear-gradient(64deg, transparent 0 22%, rgba(243,224,162,.16) 22.2%, transparent 23%),
+      radial-gradient(1200px 600px at 10% -10%, #16325a, transparent 55%),
+      var(--paper);
+  }
+  html[data-theme="lapis"] body::before{opacity:.22; filter:sepia(1) saturate(2);}
+  .petals{position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:0;}
+  .petals i{
+    position:absolute; width:16px; height:22px; top:-30px;
+    background:radial-gradient(circle at 30% 30%, #f8d7c4, #c45448 70%);
+    border-radius:80% 0 80% 0; opacity:.72;
+    animation:drift linear infinite;
+  }
+  .petals i:nth-child(1){left:8%; animation-duration:16s; animation-delay:-2s;}
+  .petals i:nth-child(2){left:22%; animation-duration:19s; animation-delay:-8s; transform:scale(.7);}
+  .petals i:nth-child(3){left:46%; animation-duration:14s; animation-delay:-5s;}
+  .petals i:nth-child(4){left:68%; animation-duration:21s; animation-delay:-11s; transform:scale(.85);}
+  .petals i:nth-child(5){left:84%; animation-duration:17s; animation-delay:-3s;}
+  .petals i:nth-child(6){left:34%; animation-duration:23s; animation-delay:-14s; transform:scale(.6);}
+  @keyframes drift{
+    0%{transform:translateY(-10vh) rotate(0deg);}
+    100%{transform:translateY(110vh) rotate(220deg);}
+  }
+  @media (prefers-reduced-motion: reduce){ .petals{display:none;} }
+  .app{position:relative; z-index:1; max-width:980px; margin:0 auto; min-height:100dvh; display:flex; flex-direction:column;}
+  header{display:flex; align-items:center; gap:10px; padding:14px 16px 6px;}
+  .iconbtn{
+    width:44px; height:44px; border-radius:12px; border:1px solid var(--line);
+    background:var(--card); color:var(--ink); font-size:20px; cursor:pointer;
+  }
+  h1{font-family:"Cormorant Garamond", serif; font-weight:600; font-size:30px; margin:0; letter-spacing:.02em;}
+  .sub{color:var(--muted); font-size:12px; letter-spacing:.16em; text-transform:uppercase;}
+  .search{padding:8px 16px 4px;}
+  .search form{
+    display:flex; gap:8px; padding:6px; border-radius:20px;
+    background:var(--card); border:1px solid var(--line);
+    box-shadow:0 10px 30px rgba(80,40,10,.06);
+  }
+  input[type=search]{
+    width:100%; border:0; background:transparent; color:var(--ink);
+    border-radius:14px; padding:12px 14px; font:inherit; font-size:16px; outline:none;
+  }
+  button.primary{
+    border:0; border-radius:14px; padding:0 18px; background:var(--accent); color:#fffaf3;
+    font:inherit; font-weight:520; cursor:pointer; min-height:48px;
+  }
+  .stage{padding:8px 16px 36px; flex:1;}
+  .hero{
+    border:1px solid var(--line); border-radius:22px; overflow:hidden; background:var(--card);
+    display:grid; grid-template-columns:1.05fr .95fr;
+    box-shadow:0 16px 40px rgba(80,40,10,.08);
+  }
+  .hero img{width:100%; height:100%; object-fit:cover; min-height:200px;}
+  .hero div{padding:20px 20px 18px;}
+  .kicker{font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--gold);}
+  .menu{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;}
+  .card{
+    text-align:left; border:1px solid var(--line); background:var(--card); color:var(--ink);
+    border-radius:16px; padding:14px 14px 12px; cursor:pointer; min-height:92px;
+    background-image:linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold));
+    background-size:28px 1px, 1px 28px; background-repeat:no-repeat;
+    background-position:12px 10px, 12px 10px;
+  }
+  .card b{display:block; font-family:"Cormorant Garamond", serif; font-size:24px; font-weight:600; margin-top:6px;}
+  .card span{color:var(--muted); font-size:13px;}
+  .list a, .hit{
+    display:block; padding:12px 4px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none;
+  }
+  .hit mark, .recipe mark{background:#f3d27a; color:#2a2118; padding:0 .15em; border-radius:3px;}
+  html[data-theme="lapis"] .hit mark, html[data-theme="lapis"] .recipe mark,
+  html[data-theme="flame"] .hit mark, html[data-theme="night"] .hit mark{background:#e4c56d; color:#1a1208;}
+  .recipe h2{font-family:"Cormorant Garamond", serif; font-size:42px; line-height:.95; margin:8px 0 6px;}
+  .plate{width:100%; max-height:360px; object-fit:cover; border-radius:18px; border:1px solid var(--line); margin:8px 0 4px;}
+  .meta{color:var(--muted); font-size:14px;}
+  ul, ol{padding-left:18px; line-height:1.55;}
+  .fix{background:var(--paper-2); border-left:3px solid var(--gold); padding:10px 12px; border-radius:8px; margin:8px 0;}
+  .yt{
+    display:inline-block; margin:8px 8px 0 0; color:var(--accent);
+    border:1px solid var(--line); border-radius:999px; padding:8px 12px; text-decoration:none; background:var(--card);
+  }
+  .drawer{
+    position:fixed; inset:0; background:rgba(20,12,8,.38); display:none; z-index:5;
+  }
+  .drawer.on{display:block;}
+  .panel{
+    background:var(--paper); color:var(--ink); height:100%; width:min(420px, 92vw);
+    padding:18px; overflow:auto; border-right:1px solid var(--line);
+  }
+  .swatch{display:block; width:100%; text-align:left; margin:8px 0; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; font:inherit;}
+  .swatch.on{outline:2px solid var(--accent);}
+  @media(max-width:720px){
+    .hero{grid-template-columns:1fr;}
+    .recipe h2{font-size:34px;}
+  }
+</style>
+</head>
+<body>
+<div class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="app">
+  <header>
+    <button class="iconbtn" id="menuBtn" type="button" aria-label="Settings">☰</button>
+    <button class="iconbtn" id="backBtn" type="button" aria-label="Back">←</button>
+    <div>
+      <h1>Aldo Kitchen</h1>
+      <div class="sub">Recipe book · 2016</div>
+    </div>
+  </header>
+  <div class="search">
+    <form id="find">
+      <input id="q" type="search" placeholder="Search a dish, or ask how it is cooked" autocomplete="off" enterkeyhint="search">
+      <button class="primary" type="submit">Search</button>
+    </form>
+  </div>
+  <div class="stage" id="stage"></div>
+</div>
+<div class="drawer" id="drawer">
+  <div class="panel">
+    <button class="iconbtn" id="closeDrawer" type="button">×</button>
+    <h2>Settings</h2>
+    <p class="meta">Themes. Lapis lazuli is the house stone: blue ground, gold running through it like a vein of lightning.</p>
+    <div id="themes"></div>
+    <p class="meta">The assistant reads this book only. It does not invent a method that is not on the page, and it marks every weight the notebook left out.</p>
+  </div>
+</div>
+<script src="book.js"></script>
+<script>
+(function(){
+  var hist = [{view:"home"}];
+  var themes = [
+    ["autumn","Cream autumn"],
+    ["lapis","Lapis lazuli gold"],
+    ["flame","Red flame"],
+    ["lime","Lime"],
+    ["night","Night ink"]
+  ];
+  try{
+    var saved = localStorage.getItem("aldo-theme");
+    if(saved) document.documentElement.setAttribute("data-theme", saved);
+  }catch(e){}
+  function esc(s){
+    return String(s).replace(/[&<>"]/g, function(c){
+      if (c === "&") return "\u0026amp;";
+      if (c === "<") return "\u0026lt;";
+      if (c === ">") return "\u0026gt;";
+      return "\u0026quot;";
+    });
+  }
+  function hi(text, q){
+    var safe = esc(text);
+    var needle = String(q || "").trim();
+    if(needle.length < 2) return safe;
+    var re = new RegExp("(" + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig");
+    return safe.replace(re, "<mark>$1</mark>");
+  }
+  function yt(q){ return "https://www.youtube.com/results?search_query=" + encodeURIComponent(q); }
+  function byId(id){
+    return window.BOOK.filter(function(r){ return r.id === id; })[0]
+      || window.SCHOOL.filter(function(r){ return r.id === id; })[0];
+  }
+  function go(state, push){
+    if(push !== false) hist.push(state);
+    draw(state);
+  }
+  function draw(state){
+    var el = document.getElementById("stage");
+    if(state.view === "home") el.innerHTML = home();
+    else if(state.view === "class") el.innerHTML = classPage(state.cls);
+    else if(state.view === "recipe") el.innerHTML = recipePage(byId(state.id), state.q);
+    else if(state.view === "school") el.innerHTML = schoolPage(byId(state.id));
+    else if(state.view === "results") el.innerHTML = resultsPage(state.q);
+    else if(state.view === "miss") el.innerHTML = missPage(state.q);
+    bind();
+  }
+  function home(){
+    return '<section class="hero"><img src="img/cover.jpg" alt="Rice, pastries and drinks from the book"><div>'
+      + '<div class="kicker">Sheroda · 2016</div>'
+      + '<h2 style="font-family:Cormorant Garamond,serif;font-size:40px;line-height:.95;margin:8px 0 8px">Search the book first</h2>'
+      + '<p>Continental, intercontinental, snacks, cakes, drinks, and the school. A dish that is written here opens on the next page, with the match marked. A dish that is not written here opens the films.</p>'
+      + '</div></section><div class="menu">'
+      + card("continental","Continental","Soups, rice, stew")
+      + card("intercontinental","Intercontinental","Sauces and plates")
+      + card("snacks","Snacks and pastries","From chin-chin to croissant")
+      + card("cakes","Cakes","Genoise to angel cake")
+      + card("drinks","Drinks","Zobo, chapman, smoothies")
+      + card("school","Food school","Measures, stocks, ethics")
+      + '</div>';
+  }
+  function card(cls, title, sub){
+    return '<button class="card" type="button" data-go="'+cls+'"><b>'+title+'</b><span>'+sub+'</span></button>';
+  }
+  function classPage(cls){
+    if(cls === "school"){
+      return '<h2>Food school</h2>' + window.SCHOOL.map(function(s){
+        return '<a class="hit" href="#'+s.id+'" data-school="'+s.id+'"><b>'+esc(s.name)+'</b></a>';
+      }).join("");
+    }
+    var rows = window.BOOK.filter(function(r){ return r.cls === cls; });
+    return '<h2>'+esc(label(cls))+'</h2>' + rows.map(function(r){
+      return '<a class="hit" href="#'+r.id+'" data-id="'+r.id+'"><b>'+esc(r.name)+'</b><div class="meta">'+esc(r.serves)+' · '+esc(r.time)+'</div></a>';
+    }).join("");
+  }
+  function label(cls){
+    return {continental:"Continental", intercontinental:"Intercontinental", snacks:"Snacks and pastries", cakes:"Cakes", drinks:"Drinks"}[cls] || cls;
+  }
+  function recipePage(r, q){
+    if(!r) return missPage("");
+    var query = r.yt || r.name;
+    var photo = r.img ? '<img class="plate" src="'+esc(r.img)+'" alt="'+esc(r.name)+'">' : "";
+    return '<article class="recipe"><div class="kicker">'+esc(label(r.cls))+'</div>'+photo+'<h2>'+hi(r.name, q)+'</h2>'
+      + '<p class="meta">'+esc(r.serves)+' · '+esc(r.time)+'</p>'
+      + '<h3>Corrected ingredients</h3><ul>'+r.ingredients.map(function(i){return '<li>'+hi(i, q)+'</li>';}).join('')+'</ul>'
+      + '<h3>Method</h3><ol>'+r.steps.map(function(i){return '<li>'+hi(i, q)+'</li>';}).join('')+'</ol>'
+      + '<h3>What was corrected</h3>'+r.fixes.map(function(i){return '<div class="fix">'+esc(i)+'</div>';}).join('')
+      + '<h3>Watch the method</h3>'
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt(query)+'">YouTube · '+esc(query)+'</a>'
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt(r.name+' step by step')+'">YouTube · step by step</a>'
+      + '</article>';
+  }
+  function schoolPage(s){
+    return '<article class="recipe"><div class="kicker">Food school</div><h2>'+esc(s.name)+'</h2>'
+      + s.body.map(function(p){return '<p>'+esc(p)+'</p>';}).join('')
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt(s.name+' cooking lesson')+'">YouTube · '+esc(s.name)+'</a></article>';
+  }
+  function resultsPage(q){
+    var words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var hits = window.BOOK.filter(function(r){
+      var hay = (r.name+" "+r.ingredients.join(" ")+" "+r.steps.join(" ")).toLowerCase();
+      return words.every(function(w){ return hay.indexOf(w) >= 0; }) || hay.indexOf(q.toLowerCase()) >= 0;
+    });
+    if(!hits.length) return missPage(q);
+    return '<h2>In the book</h2><p class="meta">Matches for “'+esc(q)+'”.</p>' + hits.map(function(r){
+      var name = esc(r.name);
+      var i = r.name.toLowerCase().indexOf(q.toLowerCase());
+      if(i >= 0){
+        name = esc(r.name.slice(0,i))+'<mark>'+esc(r.name.slice(i, i+q.length))+'</mark>'+esc(r.name.slice(i+q.length));
+      }
+      return '<a class="hit" href="#'+r.id+'" data-id="'+r.id+'"><b>'+name+'</b><div class="meta">'+esc(label(r.cls))+' · open the marked page</div></a>';
+    }).join('');
+  }
+  function missPage(q){
+    var term = q || "this dish";
+    return '<article class="recipe"><h2>Not in the book</h2><p>“'+esc(term)+'” is not one of Michael Aldo’s written recipes. These films show a method.</p>'
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt('how to cook '+term)+'">How to cook '+esc(term)+'</a>'
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt(term+' recipe step by step')+'">Step by step</a>'
+      + '<a class="yt" target="_blank" rel="noopener" href="'+yt(term+' Nigerian kitchen')+'">In a Nigerian kitchen</a></article>';
+  }
+  function bind(){
+    document.querySelectorAll("[data-go]").forEach(function(b){
+      b.onclick = function(){ go({view:"class", cls:b.getAttribute("data-go")}); };
+    });
+    document.querySelectorAll("[data-id]").forEach(function(a){
+      a.onclick = function(e){
+        e.preventDefault();
+        var cur = hist[hist.length - 1];
+        go({view:"recipe", id:a.getAttribute("data-id"), q:(cur && cur.q) || ""});
+      };
+    });
+    document.querySelectorAll("[data-school]").forEach(function(a){
+      a.onclick = function(e){ e.preventDefault(); go({view:"school", id:a.getAttribute("data-school")}); };
+    });
+  }
+  document.getElementById("find").onsubmit = function(e){
+    e.preventDefault();
+    var q = document.getElementById("q").value.trim();
+    if(!q) return;
+    go({view:"results", q:q});
+  };
+  document.getElementById("backBtn").onclick = function(){ window.kitchenBack(); };
+  document.getElementById("menuBtn").onclick = function(){
+    paintThemes();
+    document.getElementById("drawer").classList.add("on");
+  };
+  document.getElementById("closeDrawer").onclick = function(){ document.getElementById("drawer").classList.remove("on"); };
+  document.getElementById("drawer").onclick = function(e){ if(e.target.id === "drawer") e.currentTarget.classList.remove("on"); };
+  function paintThemes(){
+    var host = document.getElementById("themes");
+    var cur = document.documentElement.getAttribute("data-theme");
+    host.innerHTML = themes.map(function(t){
+      return '<button class="swatch'+(t[0]===cur?' on':'')+'" type="button" data-theme="'+t[0]+'">'+t[1]+'</button>';
+    }).join('');
+    host.querySelectorAll(".swatch").forEach(function(b){
+      b.onclick = function(){
+        var name = b.getAttribute("data-theme");
+        document.documentElement.setAttribute("data-theme", name);
+        try{ localStorage.setItem("aldo-theme", name); }catch(err){}
+        paintThemes();
+      };
+    });
+  }
+  window.kitchenBack = function(){
+    if(document.getElementById("drawer").classList.contains("on")){
+      document.getElementById("drawer").classList.remove("on");
+      return true;
+    }
+    if(hist.length > 1){
+      hist.pop();
+      draw(hist[hist.length-1]);
+      return true;
+    }
+    return false;
+  };
+  draw(hist[0]);
+})();
+</script>
+</body>
+</html>

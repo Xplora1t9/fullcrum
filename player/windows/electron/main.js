@@ -161,7 +161,17 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(pathname).toString(), { headers: request.headers });
   });
 
-  ipcMain.handle("pick-folder", async () => {
+  ipcMain.handle("net-json", async (_event, url) => {
+  if (typeof url !== "string" || !/^https:\/\/(lrclib\.net|itunes\.apple\.com|en\.wikipedia\.org)\//.test(url)) return "";
+  try {
+    const res = await net.fetch(url, { headers: { "user-agent": "Elohim777Player/1.6" } });
+    return await res.text();
+  } catch (e) {
+    return "";
+  }
+});
+
+ipcMain.handle("pick-folder", async () => {
     const res = await dialog.showOpenDialog({
       title: "Choose a music folder",
       properties: ["openDirectory"],

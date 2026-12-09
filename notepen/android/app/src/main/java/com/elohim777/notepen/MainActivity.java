@@ -10,6 +10,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.FileOutputStream;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -53,6 +58,24 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public void shareNote(String text) {
+            if (text == null) return;
+            try {
+                File file = new File(getCacheDir(), "elohim-notepen.note");
+                FileOutputStream out = new FileOutputStream(file);
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                out.close();
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, "com.elohim777.notepen.fileprovider", file);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("application/octet-stream");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "Save Notepen backup")));
+            } catch (Exception ignored) {
+            }
+        }
+
         @JavascriptInterface
         public String fetch(String url) {
             if (url == null) return "";

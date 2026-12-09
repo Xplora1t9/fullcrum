@@ -6,12 +6,21 @@ android {
     namespace 'com.elohim777.player'
     compileSdk 34
 
+    signingConfigs {
+        debug {
+            storeFile file("${rootDir}/debug.keystore")
+            storePassword "elohim777"
+            keyAlias "elohim"
+            keyPassword "elohim777"
+        }
+    }
+
     defaultConfig {
         applicationId "com.elohim777.player"
         minSdk 26
         targetSdk 34
-        versionCode 6
-        versionName "1.5"
+        versionCode 7
+        versionName "1.6"
     }
 
     buildTypes {

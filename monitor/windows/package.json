@@ -1,0 +1,38 @@
+{
+  "name": "elohim-monitor",
+  "productName": "Elohim Monitor",
+  "version": "1.0.0",
+  "description": "Elohim Monitor for Windows 8, Windows 10, and Windows 11",
+  "main": "electron/main.js",
+  "author": "Elohim 777",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.elohim777.monitor",
+    "productName": "Elohim Monitor",
+    "directories": { "output": "dist" },
+    "files": ["electron/**/*", "app/**/*", "package.json"],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64", "ia32"] }],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Elohim Monitor",
+      "artifactName": "Elohim-Monitor-Setup-${arch}.${ext}"
+    }
+  }
+}

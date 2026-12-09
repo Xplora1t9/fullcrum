@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld("desktop", {
   pickFiles: () => ipcRenderer.invoke("pick-files"),
   loadLibrary: () => ipcRenderer.invoke("load-library"),
   saveSession: (session) => ipcRenderer.invoke("save-session", session),
+  net: (url) => ipcRenderer.invoke("net-json", url),
 });

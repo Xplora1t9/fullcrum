@@ -274,6 +274,8 @@
   body.fs main{display:block; height:100dvh;}
   body.fs .stage{height:100dvh; justify-content:center;}
   body.fs .visual-wrap{width:min(78vh, 86vw); height:min(78vh, 86vw);}
+  .fs-exit{position:fixed; top:14px; right:14px; z-index:70; display:none;}
+  body.fs .fs-exit{display:inline-flex;}
   html[data-theme="day"]{
     --void:#f6f1e6; --void-2:#fffaf3; --panel:#fffdf8;
     --parchment:#1c140c; --parchment-dim:#6a6156;
@@ -347,6 +349,7 @@
     </button>
     <button class="load-btn ghost" id="pickFiles">+ Files</button>
     <button class="load-btn ghost" id="fullBtn">Full screen</button>
+    <button class="load-btn fs-exit" id="exitFs" type="button">Exit full screen</button>
     <button class="load-btn ghost" id="openSettings">Settings</button>
     <input type="file" id="folderInput" webkitdirectory directory multiple>
     <input type="file" id="fileInput" accept="audio/*,.flac,.wav,.mp3,.ogg,.opus,.m4a,.aac,.wma,.aiff,.ape" multiple>
@@ -471,8 +474,8 @@
     <button class="load-btn" id="closeAnalyze" type="button">Back</button>
     <h2 style="font-family:Cinzel,serif; margin:16px 0 8px;">Track analyzer</h2>
     <div id="analyzeBody" class="set-note"></div>
-    <p class="set-note">Prompt for a similar track</p>
-    <textarea class="prompt-box" id="analyzePrompt" readonly></textarea>
+    <p class="set-note">Lyrics, a short artist note, and songs found for this title.</p>
+    <div id="analyzeBody" class="set-note"></div>
   </div>
 </div>
 
@@ -1479,7 +1482,29 @@
       return url ? url.replace('100x100bb', '1000x1000bb') : '';
     }catch(e){ return ''; }
   }
+  async function netText(url){
+    try{
+      if(window.Android && Android.net){
+        const text = Android.net(url);
+        if(text) return text;
+      }
+    }catch(e){}
+    try{
+      if(window.desktop && desktop.net){
+        const text = await desktop.net(url);
+        if(text) return text;
+      }
+    }catch(e){}
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('net');
+    return res.text();
+  }
   function currentTrack(){ return byId.get(currentId()) || null; }
+  function escHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+      return {'&':'&','<':'<','>':'>','"':'"'}[c];
+    });
+  }
   async function openLyrics(){
     const t = currentTrack();
     if(!t){ toast('Play a track first'); return; }
@@ -1516,20 +1541,37 @@
     const t = currentTrack();
     if(!t){ toast('Play a track first'); return; }
     $('#pageAnalyze').classList.add('on');
-    const tools = instrumentsFor(t);
-    $('#analyzeBody').textContent = 'Reading the title…';
+    const title = t.title || '';
+    const artist = t.artist || '';
+    $('#analyzeBody').textContent = 'Searching for this song…';
     let bio = '';
-    const name = t.artist || t.title;
+    let lyrics = '';
+    let songs = [];
     try{
-      const res = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(name));
-      if(res.ok){
-        const data = await res.json();
-        if(data.extract && data.type !== 'disambiguation') bio = data.extract;
-      }
+      const wiki = await netText('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(artist || title));
+      const data = JSON.parse(wiki);
+      if(data.extract && data.type !== 'disambiguation') bio = data.extract;
     }catch(e){}
-    if(!bio) bio = name + ' is read from the file name. No public biography was found, so this note stays with the title alone.';
-    $('#analyzeBody').textContent = bio + '\n\nInstruments the title points to: ' + tools.join(', ') + '.';
-    $('#analyzePrompt').value = 'A track in the spirit of "' + t.title + '"' + (t.artist ? ' by ' + t.artist : '') + '. Keep ' + tools.slice(0, 3).join(', ') + ' in the arrangement. Same pace and mood as the title, no copied lyric.';
+    try{
+      const url = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
+      const rows = JSON.parse(await netText(url));
+      const hit = (rows || []).find(function(row){ return row.plainLyrics; }) || (rows || [])[0];
+      if(hit && hit.plainLyrics) lyrics = hit.plainLyrics;
+    }catch(e){}
+    try{
+      const q = encodeURIComponent((artist ? artist + ' ' : '') + title);
+      const data = JSON.parse(await netText('https://itunes.apple.com/search?term=' + q + '&entity=song&limit=6'));
+      songs = (data.results || []).map(function(row){
+        return {title: row.trackName, artist: row.artistName, album: row.collectionName, url: row.trackViewUrl};
+      });
+    }catch(e){}
+    if(!lyrics) lyrics = generateLyrics(t);
+    if(!bio) bio = (artist || title) + ' — no short public biography was found.';
+    const list = songs.map(function(song){
+      return '<a class="app-link" href="' + escHtml(song.url) + '" target="_blank" rel="noopener">' + escHtml(song.title) + ' — ' + escHtml(song.artist) + (song.album ? ' · ' + escHtml(song.album) : '') + '</a>';
+    }).join('');
+    $('#analyzeBody').innerHTML = '<p>' + escHtml(bio) + '</p><h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Lyrics</h3><pre style="white-space:pre-wrap;font:15px/1.5 \'Space Grotesk\',sans-serif">' + escHtml(lyrics) + '</pre>' + (list ? '<h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Songs found</h3>' + list : '');
+    $('#lyricFull').textContent = lyrics;
   }
   $('#openAnalyze').addEventListener('click', openAnalyze);
   $('#closeAnalyze').addEventListener('click', () => $('#pageAnalyze').classList.remove('on'));
@@ -1553,12 +1595,19 @@
     const art = await albumArt(t);
     if(art && document.body.classList.contains('fs')){ img.src = art; img.style.opacity = '0.5'; }
   }
+  function leaveFull(){
+    document.body.classList.remove('fs');
+    if(document.fullscreenElement){ document.exitFullscreen().catch(function(){}); }
+    const img = document.getElementById('stageArt');
+    if(img) img.style.opacity = '0';
+  }
   $('#fullBtn').addEventListener('click', () => {
-    if(document.fullscreenElement){ document.exitFullscreen(); return; }
+    if(document.body.classList.contains('fs') || document.fullscreenElement){ leaveFull(); return; }
     document.body.classList.add('fs');
     document.documentElement.requestFullscreen().catch(() => {});
     showStageArt();
   });
+  $('#exitFs').addEventListener('click', leaveFull);
   document.addEventListener('fullscreenchange', () => {
     if(!document.fullscreenElement){
       document.body.classList.remove('fs');
@@ -1566,6 +1615,17 @@
       if(img) img.style.opacity = '0';
     }
   });
+  document.addEventListener('keydown', (e) => {
+    if(e.key === 'Escape') leaveFull();
+  });
+  window.playerBack = function(){
+    if($('#pageAnalyze').classList.contains('on')){ $('#pageAnalyze').classList.remove('on'); return true; }
+    if($('#pageLyrics').classList.contains('on')){ $('#pageLyrics').classList.remove('on'); return true; }
+    if($('#pageSettings').classList.contains('on')){ $('#pageSettings').classList.remove('on'); return true; }
+    if($('#sheetBack').classList.contains('open')){ $('#sheetBack').classList.remove('open'); return true; }
+    if(document.body.classList.contains('fs') || document.fullscreenElement){ leaveFull(); return true; }
+    return false;
+  };
   function wplOf(name, items){
     const esc = s => String(s).replace(/&/g,'&').replace(/</g,'<').replace(/"/g,'"');
     const media = (items || []).map(src => '      <media src="' + esc(src) + '"/>').join('\n');
@@ -1618,12 +1678,13 @@
     reader.readAsText(file);
   });
   const APPS = [
-    ['Twin Suns on the phone', 'https://github.com/Seasidedoughty/Elohim777Player/releases'],
-    ['Twin Suns on Windows', 'https://github.com/Seasidedoughty/Elohim777PlayerPC/releases'],
-    ['Gallery', 'https://seasidedoughty.github.io/gallery/'],
-    ['Notepen', 'https://seasidedoughty.github.io/notepen/'],
-    ['Cast', 'https://github.com/Seasidedoughty/Elohim777Cast/releases'],
-    ['Pad', 'https://github.com/Seasidedoughty/Elohim777PadPC/releases']
+    ['Twin Suns on the phone', 'https://github.com/Xplora1t9/fullcrum/releases'],
+    ['Player', 'https://xplora1t9.github.io/fullcrum/player/'],
+    ['Gallery', 'https://xplora1t9.github.io/fullcrum/gallery/'],
+    ['Notepen', 'https://xplora1t9.github.io/fullcrum/notepen/'],
+    ['Kitchen', 'https://xplora1t9.github.io/fullcrum/kitchen/'],
+    ['Monitor', 'https://xplora1t9.github.io/fullcrum/monitor/'],
+    ['Pad', 'https://xplora1t9.github.io/fullcrum/pad/']
   ];
   const links = $('#appLinks');
   APPS.forEach(pair => {

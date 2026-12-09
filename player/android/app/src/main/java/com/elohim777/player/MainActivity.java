@@ -235,6 +235,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String net(String url) {
+            if (url == null) return "";
+            if (!url.startsWith("https://lrclib.net/") && !url.startsWith("https://itunes.apple.com/") && !url.startsWith("https://en.wikipedia.org/")) return "";
+            java.net.HttpURLConnection conn = null;
+            try {
+                conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("User-Agent", "Elohim777Player/1.6");
+                java.io.InputStream in = conn.getInputStream();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) >= 0 && out.size() < 700000) out.write(buf, 0, n);
+                in.close();
+                return out.toString("UTF-8");
+            } catch (Exception e) {
+                return "";
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        @JavascriptInterface
         public void rescan() {
             ui.post(() -> rescanAll());
         }
@@ -279,8 +303,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // Keep the music going: send the app to the background instead of closing it.
-        moveTaskToBack(true);
+        web.evaluateJavascript(
+            "(function(){try{return !!(window.playerBack&&window.playerBack());}catch(e){return false;}})()",
+            value -> { if (!"true".equals(value)) moveTaskToBack(true); }
+        );
     }
 
     /* ---------------- Folder scanning ---------------- */

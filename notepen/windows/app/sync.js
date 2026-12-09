@@ -68,16 +68,59 @@
       await fetch(base + "/api/notepen", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
     }
   }
-  btn.addEventListener("click", function(){
+  function download(name, text){
+    var blob = new Blob([text], {type:"text/plain"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1500);
+  }
+  async function saveCopy(){
     var code = prompt("Link code. Use the same words on the phone and the computer.", localStorage.getItem("notepen-link") || "");
     if(!code) return;
-    localStorage.setItem("notepen-link", code.trim());
-    if(!(location.protocol === "http:" || location.protocol === "https:")){
-      var url = prompt("Backup address, the site that keeps the notes.", localStorage.getItem("notepen-sync-url") || "");
-      if(url) localStorage.setItem("notepen-sync-url", url.trim());
-    }
-    if(!localStorage.getItem("notepen-updated")) stamp();
-    pullPush().catch(function(){ alert("Could not reach the backup."); });
+    code = code.trim();
+    localStorage.setItem("notepen-link", code);
+    var updated = stamp();
+    var payload = "ELOHIM-NOTEPEN-1\n" + updated + "\n" + await seal(code, pad.value);
+    if(window.Notepen && Notepen.shareNote) Notepen.shareNote(payload);
+    else download("elohim-notepen.note", payload);
+  }
+  async function openCopy(text){
+    var lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+    if(lines[0] !== "ELOHIM-NOTEPEN-1") throw new Error("file");
+    var code = localStorage.getItem("notepen-link") || "";
+    code = prompt("Link code for this backup.", code);
+    if(!code) return;
+    code = code.trim();
+    localStorage.setItem("notepen-link", code);
+    var body = lines.slice(2).join("\n");
+    var plain = await openSeal(code, body);
+    pad.value = plain;
+    localStorage.setItem("notepen-text", plain);
+    var updated = Number(lines[1]) || Date.now();
+    localStorage.setItem("notepen-updated", String(updated));
+    pad.dispatchEvent(new Event("input"));
+  }
+  btn.addEventListener("click", function(){
+    saveCopy().catch(function(){ alert("Could not make the backup."); });
+  });
+  var restore = document.getElementById("restore");
+  var picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = ".note,text/plain";
+  picker.hidden = true;
+  document.body.appendChild(picker);
+  if(restore) restore.addEventListener("click", function(){ picker.click(); });
+  picker.addEventListener("change", function(){
+    var file = picker.files && picker.files[0];
+    picker.value = "";
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      openCopy(String(reader.result || "")).catch(function(){ alert("That backup did not open. Use the same link code."); });
+    };
+    reader.readAsText(file);
   });
   pad.addEventListener("input", function(){
     stamp();

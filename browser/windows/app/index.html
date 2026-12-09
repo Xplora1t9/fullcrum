@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="en" data-theme="lapis">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elohim</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+try {
+  var saved = JSON.parse(localStorage.getItem("elohim-browser") || "{}");
+  if (saved.theme) document.documentElement.dataset.theme = saved.theme;
+} catch (e) {}
+</script>
+<style>
+  :root, [data-theme="lapis"] {
+    --bg:#07111f; --bar:#0c1a30; --panel:#102848; --ink:#f4efe2; --muted:#b7c4ce;
+    --line:rgba(228,197,109,.32); --accent:#e4c56d; --accent-ink:#1a1408; --field:#081424;
+    --shadow:0 18px 50px rgba(0,0,0,.38); --vein:rgba(228,197,109,.16); --page:#f7f4ee;
+  }
+  [data-theme="autumn"] {
+    --bg:#f3e6d0; --bar:#f7edd9; --panel:#fff8ee; --ink:#1a120e; --muted:#6d5646;
+    --line:rgba(90,58,36,.22); --accent:#9c3b2e; --accent-ink:#fff8ee; --field:#fff;
+    --shadow:0 16px 40px rgba(70,40,20,.12); --vein:rgba(156,59,46,.1); --page:#fffdf8;
+    color-scheme:light;
+  }
+  [data-theme="flame"] {
+    --bg:#140806; --bar:#24100c; --panel:#2c1410; --ink:#f8efe8; --muted:#d2b2a6;
+    --line:rgba(255,90,54,.4); --accent:#ff5a36; --accent-ink:#1a0a06; --field:#1a0c09;
+    --shadow:0 18px 50px rgba(0,0,0,.45); --vein:rgba(255,90,54,.16); --page:#fff8f4;
+  }
+  [data-theme="lime"] {
+    --bg:#07140c; --bar:#0d2216; --panel:#102818; --ink:#eef6e4; --muted:#b7cbb0;
+    --line:rgba(198,242,90,.35); --accent:#c6f25a; --accent-ink:#10210a; --field:#08160e;
+    --shadow:0 18px 50px rgba(0,0,0,.4); --vein:rgba(198,242,90,.14); --page:#f6fbf1;
+  }
+  [data-theme="night"] {
+    --bg:#202124; --bar:#292a2d; --panel:#303134; --ink:#e8eaed; --muted:#bdc1c6;
+    --line:rgba(232,234,237,.16); --accent:#8ab4f8; --accent-ink:#0d1b2a; --field:#202124;
+    --shadow:0 18px 50px rgba(0,0,0,.4); --vein:rgba(138,180,248,.08); --page:#fff;
+  }
+  [data-theme="neon"] {
+    --bg:#120816; --bar:#1c1024; --panel:#261433; --ink:#f8eef8; --muted:#cbb3d4;
+    --line:rgba(255,79,216,.38); --accent:#ff4fd8; --accent-ink:#1a0614; --field:#140818;
+    --shadow:0 18px 50px rgba(0,0,0,.45); --vein:rgba(255,79,216,.14); --page:#fff7fd;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  html { color-scheme:dark; }
+  body {
+    font-family:Outfit, "Segoe UI", "Avenir Next", sans-serif;
+    background:var(--bg); color:var(--ink);
+  }
+  button, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #app { height:100%; display:flex; flex-direction:column; min-height:0; }
+  #tabs {
+    display:flex; align-items:flex-end; gap:4px; padding:8px 10px 0;
+    background:var(--bar); overflow-x:auto;
+  }
+  #tabs::-webkit-scrollbar { height:0; }
+  .tab {
+    display:flex; align-items:center; gap:8px; max-width:190px; min-width:92px;
+    height:34px; padding:0 8px 0 12px; border:0; border-radius:10px 10px 0 0;
+    background:transparent; color:var(--muted); text-align:left; cursor:pointer;
+  }
+  .tab.on { background:var(--panel); color:var(--ink); }
+  .tab b { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  .tab i { width:7px; height:7px; border-radius:50%; background:var(--accent); flex:none; }
+  .tab .x { width:22px; height:22px; border:0; border-radius:50%; background:transparent; color:inherit; }
+  .tab .x:hover { background:var(--field); }
+  #add {
+    width:32px; height:32px; margin-bottom:2px; border:0; border-radius:8px; background:transparent; color:var(--ink);
+  }
+  #chrome { background:var(--panel); position:relative; z-index:5; }
+  #toolbar { display:flex; align-items:center; gap:6px; padding:8px 10px; position:relative; }
+  .tool {
+    width:36px; height:36px; flex:none; border:0; border-radius:9px; background:transparent; color:var(--ink);
+    display:grid; place-items:center;
+  }
+  .tool:hover { background:var(--field); }
+  .tool:disabled { opacity:.35; }
+  .tool svg { width:18px; height:18px; display:block; }
+  #box { flex:1; min-width:0; position:relative; display:flex; align-items:center; gap:6px;
+    height:40px; padding:0 6px 0 12px; border-radius:999px; background:var(--field); border:1px solid var(--line); }
+  #lock { color:var(--muted); display:grid; place-items:center; flex:none; }
+  #lock svg { width:16px; height:16px; }
+  #url { flex:1; min-width:0; height:36px; border:0; background:transparent; outline:none; }
+  #url::placeholder { color:var(--muted); }
+  #star, #shield { width:32px; height:32px; border:0; border-radius:50%; background:transparent; color:var(--muted); display:grid; place-items:center; }
+  #star.on, #shield.on { color:var(--accent); }
+  #star svg, #shield svg { width:18px; height:18px; }
+  #progress { position:absolute; left:12px; right:12px; bottom:0; height:2px; background:var(--accent); transform:scaleX(0); transform-origin:0 50%; }
+  #progress.go { transition:transform .25s ease; }
+  #priv { margin:0; padding:4px 14px 8px; color:var(--accent); font-size:13px; letter-spacing:.02em; }
+  #bookmarks { display:flex; gap:14px; padding:0 14px 8px; overflow-x:auto; font-size:14px; }
+  #bookmarks a { color:var(--muted); text-decoration:none; white-space:nowrap; }
+  #bookmarks a:hover { color:var(--accent); }
+  #findbar { display:flex; gap:8px; align-items:center; padding:0 12px 10px; }
+  #findq { flex:1; height:36px; border-radius:8px; border:1px solid var(--line); background:var(--field); padding:0 10px; }
+  .popover {
+    position:absolute; z-index:30; min-width:260px; max-width:min(360px, calc(100vw - 16px));
+    background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:14px;
+    box-shadow:var(--shadow); padding:8px;
+  }
+  #menu { top:calc(100% - 4px); right:8px; }
+  #shieldsPanel { top:calc(100% + 4px); right:52px; width:280px; }
+  #suggest {
+    position:absolute; left:0; right:0; top:calc(100% + 6px); background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; box-shadow:var(--shadow); overflow:hidden; z-index:25;
+  }
+  #suggest button, .menu-item, .list button.row {
+    display:flex; width:100%; text-align:left; gap:10px; align-items:center;
+    border:0; background:transparent; color:var(--ink); border-radius:8px; padding:10px 12px;
+  }
+  #suggest button small, .sub { display:block; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #suggest button.on, .menu-item:hover, .list button.row:hover { background:var(--field); }
+  .menu-item kbd { margin-left:auto; color:var(--muted); font-size:12px; }
+  #viewport { flex:1; min-height:0; position:relative; background:var(--page); }
+  #frame, webview { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--page); }
+  #ntp, #sheet, #reader {
+    position:absolute; inset:0; overflow:auto; background:var(--bg); color:var(--ink);
+    background-image:repeating-linear-gradient(-18deg, transparent, transparent 22px, var(--vein) 22px, var(--vein) 23px);
+  }
+  #ntp .wrap, #sheet .wrap, #reader .wrap { max-width:720px; margin:0 auto; padding:11vh 22px 48px; }
+  #sheet .wrap, #reader .wrap { padding-top:28px; }
+  .eyebrow { margin:0 0 8px; letter-spacing:.16em; text-transform:uppercase; font-size:12px; color:var(--accent); }
+  h1 { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:64px; line-height:.95; margin:0 0 18px; }
+  #ntp form { display:flex; gap:8px; }
+  #q {
+    flex:1; height:52px; border-radius:999px; border:1px solid var(--line); background:var(--field);
+    padding:0 18px; font-size:17px;
+  }
+  #go {
+    height:52px; padding:0 18px; border:0; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-weight:600;
+  }
+  .dials { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:28px; }
+  .dial {
+    display:flex; flex-direction:column; gap:8px; align-items:flex-start; text-align:left;
+    border:0; background: var(--panel); color: var(--ink);
+    border-radius:14px; padding:14px; min-height:84px;
+  }
+  .dial b { font-family:Fraunces, Georgia, serif; font-size:22px; font-weight:500; }
+  .dial span { color:var(--muted); font-size:12px; }
+  h2 { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:28px; margin:28px 0 10px; }
+  .themes { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .themes button {
+    display:flex; align-items:center; gap:8px; height:44px; border-radius:10px; border:1px solid var(--line);
+    background:var(--field); color:var(--ink); padding:0 10px;
+  }
+  .themes button.on { border-color:var(--accent); }
+  .themes i { width:16px; height:16px; border-radius:50%; flex:none; }
+  [data-theme-pick="lapis"] i { background:#07111f; box-shadow:inset 0 0 0 2px #e4c56d; }
+  [data-theme-pick="autumn"] i { background:#f3e6d0; box-shadow:inset 0 0 0 2px #9c3b2e; }
+  [data-theme-pick="flame"] i { background:#140806; box-shadow:inset 0 0 0 2px #ff5a36; }
+  [data-theme-pick="lime"] i { background:#07140c; box-shadow:inset 0 0 0 2px #c6f25a; }
+  [data-theme-pick="night"] i { background:#202124; box-shadow:inset 0 0 0 2px #8ab4f8; }
+  [data-theme-pick="neon"] i { background:#120816; box-shadow:inset 0 0 0 2px #ff4fd8; }
+  .set { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 0; border-top:1px solid var(--line); }
+  .set span { display:block; }
+  .set small { color:var(--muted); }
+  .choice { display:grid; gap:6px; }
+  .choice label { display:flex; gap:8px; align-items:center; }
+  .list { display:grid; gap:4px; margin-top:8px; }
+  .row b { display:block; }
+  .danger { background:transparent; color:var(--accent); border:0; padding:8px 0; }
+  #reader p { white-space:pre-wrap; font-family:Georgia, serif; font-size:19px; line-height:1.55; }
+  #switcher {
+    position:absolute; inset:0; z-index:8; overflow:auto; background:var(--bg); padding:16px;
+    display:grid; grid-template-columns:1fr 1fr; gap:10px; align-content:start;
+  }
+  #switcher .card { min-height:96px; border-radius:14px; border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:12px; text-align:left; }
+  #switcher .card.on { border-color:var(--accent); }
+  #tabsBtn { display:none; }
+  input[type="checkbox"], input[type="radio"], select { accent-color: var(--accent); }
+  select { background: var(--field); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 8px; }
+  html.native, html.native body, html.native #app, html.native #viewport { background: transparent !important; }
+  @media (max-width: 760px) {
+    #tabs, #reload, #home, #bookmarks, .desk-only { display:none; }
+    #tabsBtn { display:grid; }
+    #app { display:block; }
+    #viewport { position:absolute; inset:0 0 64px 0; }
+    #chrome { position:fixed; left:0; right:0; bottom:0; padding-bottom:env(safe-area-inset-bottom); }
+    #toolbar { padding:8px; }
+    .tool { width:40px; height:44px; }
+    #menu, #shieldsPanel { top:auto; bottom:calc(100% + 8px); }
+    #suggest { top:auto; bottom:calc(100% + 6px); }
+    h1 { font-size:52px; }
+    .dials, .themes { grid-template-columns:1fr 1fr; }
+    #ntp .wrap { padding-top:48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="tabs" role="tablist"></div>
+  <header id="chrome">
+    <div id="toolbar">
+      <button class="tool" id="back" aria-label="Back" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5 8 12l7 7"/></svg>
+      </button>
+      <button class="tool" id="fwd" aria-label="Forward" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button class="tool" id="reload" aria-label="Reload">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 4v5h-5"/></svg>
+      </button>
+      <button class="tool" id="home" aria-label="Home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 11 8-7 8 7"/><path d="M6 10.5V20h12v-9.5"/></svg>
+      </button>
+      <div id="box">
+        <span id="lock" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        </span>
+        <input id="url" autocomplete="off" spellcheck="false" aria-label="Address and search" placeholder="Search or enter a site">
+        <button id="star" aria-label="Bookmark this page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3.5 2.4 5.2 5.6.7-4.1 3.8 1.1 5.6L12 16.8 7 19.8l1.1-5.6L4 10.4l5.6-.7L12 3.5z"/></svg>
+        </button>
+        <button id="shield" class="on" aria-label="Shields">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 19 6v6.2c0 4.2-2.8 7.2-7 8.8-4.2-1.6-7-4.6-7-8.8V6L12 3z"/></svg>
+        </button>
+        <div id="suggest" hidden></div>
+      </div>
+      <button class="tool" id="tabsBtn" aria-label="Tabs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 6V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1"/></svg>
+      </button>
+      <button class="tool" id="menuBtn" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>
+      </button>
+      <div id="progress"></div>
+      <div id="shieldsPanel" class="popover" hidden></div>
+      <div id="menu" class="popover" hidden></div>
+    </div>
+    <p id="priv" hidden>Private. This tab is kept off the history.</p>
+    <nav id="bookmarks" hidden></nav>
+    <div id="findbar" hidden>
+      <input id="findq" aria-label="Find on page" placeholder="Find on page">
+      <span id="findn" class="sub"></span>
+      <button class="tool" id="findPrev" type="button">Prev</button>
+      <button class="tool" id="findNext" type="button">Next</button>
+      <button class="tool" id="findDone" type="button">Done</button>
+    </div>
+  </header>
+  <div id="viewport">
+    <section id="ntp">
+      <div class="wrap">
+        <p class="eyebrow">Elohim browser</p>
+        <h1>Elohim</h1>
+        <form id="search">
+          <input id="q" aria-label="Search" placeholder="Search the web">
+          <button id="go" type="submit">Search</button>
+        </form>
+        <div class="dials" id="dials"></div>
+      </div>
+    </section>
+    <iframe id="frame" title="Page" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer" hidden></iframe>
+    <section id="sheet" hidden></section>
+    <section id="reader" hidden><div class="wrap"><button class="danger" id="readerClose" type="button">Close reader</button><h1 id="readerTitle"></h1><p id="readerBody"></p></div></section>
+    <div id="switcher" hidden></div>
+  </div>
+</div>
+<script>
+(function () {
+  var KEY = "elohim-browser";
+  var THEMES = ["lapis", "autumn", "flame", "lime", "night", "neon"];
+  var THEME_NAME = { lapis: "Lapis", autumn: "Autumn", flame: "Flame", lime: "Lime", night: "Night", neon: "Neon" };
+  var ENGINES = {
+    duckduckgo: ["DuckDuckGo", function (q) { return "https://duckduckgo.com/?q=" + encodeURIComponent(q); }],
+    brave: ["Brave Search", function (q) { return "https://search.brave.com/search?q=" + encodeURIComponent(q); }],
+    google: ["Google", function (q) { return "https://www.google.com/search?q=" + encodeURIComponent(q); }],
+    bing: ["Bing", function (q) { return "https://www.bing.com/search?q=" + encodeURIComponent(q); }],
+    startpage: ["Startpage", function (q) { return "https://www.startpage.com/do/search?q=" + encodeURIComponent(q); }],
+    wikipedia: ["Wikipedia", function (q) { return "https://en.wikipedia.org/w/index.php?search=" + encodeURIComponent(q); }]
+  };
+  var native = false;
+  try { native = !!(window.Elohim && window.Elohim.ping && window.Elohim.ping() === "1"); } catch (e) { native = false; }
+  var desktop = !!(window.elohim && window.elohim.platform === "windows");
+  var phone = window.matchMedia("(max-width: 760px)").matches;
+  if (native) {
+    document.documentElement.classList.add("native");
+    document.body.classList.add("native");
+  }
+
+  function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      if (c === "&") return "\u0026amp;";
+      if (c === "<") return "\u0026lt;";
+      if (c === ">") return "\u0026gt;";
+      if (c === '"') return "\u0026quot;";
+      return "\u0026#39;";
+    });
+  }
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+  }
+  function blankTab(priv) {
+    return { id: uid(), title: priv ? "Private" : "New tab", url: "elohim://new", entries: ["elohim://new"], cursor: 0, priv: !!priv, blocked: 0 };
+  }
+  var defaults = {
+    theme: "lapis",
+    settings: {
+      engine: "duckduckgo", shields: 1, httpsOnly: true, dnt: true, javascript: true,
+      desktop: !phone, bookmarkBar: false, homeButton: true, restore: true, clearOnExit: false,
+      zoom: 100, suggestions: true, bangs: true, thirdParty: false, popups: false
+    },
+    bookmarks: [
+      { title: "DuckDuckGo", url: "https://duckduckgo.com/" },
+      { title: "Wikipedia", url: "https://en.wikipedia.org/" },
+      { title: "YouTube", url: "https://www.youtube.com/" }
+    ],
+    history: [],
+    downloads: [],
+    tabs: [blankTab(false)],
+    active: 0
+  };
+  var state;
+  try {
+    var raw = JSON.parse(localStorage.getItem(KEY) || "null");
+    state = raw && raw.settings ? raw : JSON.parse(JSON.stringify(defaults));
+    state.settings = Object.assign({}, defaults.settings, state.settings || {});
+    if (!state.bookmarks) state.bookmarks = defaults.bookmarks.slice();
+    if (!state.history) state.history = [];
+    if (!state.downloads) state.downloads = [];
+    if (!THEMES.includes(state.theme)) state.theme = "lapis";
+  } catch (e) {
+    state = JSON.parse(JSON.stringify(defaults));
+  }
+  if (!state.settings.restore || !state.tabs || !state.tabs.length) {
+    state.tabs = [blankTab(false)];
+    state.active = 0;
+  }
+  state.tabs = state.tabs.filter(function (t) { return t && !t.priv; });
+  if (!state.tabs.length) state.tabs = [blankTab(false)];
+  state.tabs.forEach(function (t) {
+    if (!t.entries || !t.entries.length) t.entries = [t.url || "elohim://new"];
+    if (typeof t.cursor !== "number") t.cursor = t.entries.length - 1;
+    t.priv = false;
+  });
+  if (state.active >= state.tabs.length) state.active = 0;
+  if (!localStorage.getItem("elohim-jar")) localStorage.setItem("elohim-jar", uid() + uid());
+
+  var tabsEl = document.getElementById("tabs");
+  var urlEl = document.getElementById("url");
+  var frame = document.getElementById("frame");
+  var ntp = document.getElementById("ntp");
+  var sheet = document.getElementById("sheet");
+  var reader = document.getElementById("reader");
+  var suggest = document.getElementById("suggest");
+  var menu = document.getElementById("menu");
+  var shieldsPanel = document.getElementById("shieldsPanel");
+  var progress = document.getElementById("progress");
+  var findBar = document.getElementById("findbar");
+  var switcher = document.getElementById("switcher");
+  var navToken = 0;
+  var suggestIndex = -1;
+  var wv;
+
+  function current() { return state.tabs[state.active]; }
+  function save() {
+    try {
+      var copy = JSON.parse(JSON.stringify(state));
+      copy.tabs = copy.tabs.filter(function (t) { return !t.priv; });
+      if (!copy.settings.restore) { copy.tabs = [blankTab(false)]; copy.active = 0; }
+      localStorage.setItem(KEY, JSON.stringify(copy));
+    } catch (e) {}
+  }
+  function classify(url) {
+    if (!url || url === "elohim://new") return "ntp";
+    if (/^elohim:\/\//.test(url)) return "sheet";
+    return "web";
+  }
+  function flags() {
+    var s = state.settings;
+    var jar = localStorage.getItem("elohim-jar") || "";
+    return "&s=" + s.shields + "&js=" + (s.javascript ? 1 : 0) + "&dnt=" + (s.dnt ? 1 : 0) + "&desk=" + (s.desktop ? 1 : 0) + "&up=" + (s.httpsOnly ? 1 : 0) + "&jar=" + encodeURIComponent(jar);
+  }
+  function proxySrc(url) { return "/api/browse?u=" + encodeURIComponent(url) + flags() + "&t=" + Date.now(); }
+
+  function searchUrl(text) {
+    var q = text.trim();
+    var engine = state.settings.engine;
+    if (state.settings.bangs && q.charAt(0) === "!") {
+      var parts = q.slice(1).split(/\s+/);
+      var bang = (parts.shift() || "").toLowerCase();
+      var rest = parts.join(" ");
+      var map = { g: "google", ddg: "duckduckgo", b: "bing", br: "brave", w: "wikipedia", sp: "startpage" };
+      if (bang === "yt") return "https://www.youtube.com/results?search_query=" + encodeURIComponent(rest);
+      if (map[bang] && ENGINES[map[bang]]) return ENGINES[map[bang]][1](rest || q);
+    }
+    return (ENGINES[engine] || ENGINES.duckduckgo)[1](q);
+  }
+  function resolveInput(text) {
+    var t = (text || "").trim();
+    if (!t) return null;
+    if (/^elohim:\/\//i.test(t)) return t.toLowerCase();
+    if (/^[a-z][a-z0-9+.-]*:/i.test(t)) {
+      if (/^https?:\/\//i.test(t)) return upgrade(t);
+      return null;
+    }
+    if (/^localhost\b/i.test(t) || /^[\w.-]+\.[a-z]{2,}([\/:?#].*)?$/i.test(t) || /^\d{1,3}(\.\d{1,3}){3}\b/.test(t)) {
+      return upgrade("https://" + t);
+    }
+    return searchUrl(t);
+  }
+  function upgrade(url) {
+    if (state.settings.httpsOnly && /^http:\/\//i.test(url)) return "https://" + url.slice(7);
+    return url;
+  }
+
+  function setProgress(n) {
+    progress.classList.add("go");
+    progress.style.transform = "scaleX(" + Math.max(0, Math.min(1, n / 100)) + ")";
+    if (n >= 100) setTimeout(function () { progress.style.transform = "scaleX(0)"; }, 280);
+  }
+
+  function remember(url, title) {
+    var tab = current();
+    if (!tab || tab.priv || classify(url) !== "web") return;
+    var row = { url: url, title: title || hostOf(url), at: Date.now() };
+    state.history = state.history.filter(function (h) { return h.url !== url; });
+    state.history.unshift(row);
+    state.history = state.history.slice(0, 80);
+  }
+
+  function openInEngine(tab) {
+    var kind = classify(tab.url);
+    frame.hidden = true;
+    if (wv) wv.style.display = "none";
+    ntp.hidden = kind !== "ntp";
+    sheet.hidden = kind !== "sheet";
+    reader.hidden = true;
+    if (kind === "web") {
+      setProgress(15);
+      if (native) {
+        window.Elohim.hidePage(false);
+        window.Elohim.javascript(!!state.settings.javascript);
+        window.Elohim.shields(state.settings.shields);
+        window.Elohim.desktop(!!state.settings.desktop);
+        window.Elohim.zoom(state.settings.zoom);
+        window.Elohim.thirdParty(!!state.settings.thirdParty);
+        window.Elohim.load(tab.url);
+      } else if (desktop) {
+        var view = ensureWebview(tab);
+        view.style.display = "flex";
+        try {
+          view.setUserAgent(state.settings.desktop
+            ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.5359.215 Safari/537.36"
+            : "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Mobile Safari/537.36");
+        } catch (e) {}
+        try { view.setZoomFactor(state.settings.zoom / 100); } catch (e) {}
+        if (view.getURL && view.getURL && view.src && view.getURL() === tab.url) view.reload();
+        else view.src = tab.url;
+      } else {
+        frame.hidden = false;
+        frame.src = proxySrc(tab.url);
+      }
+    } else if (native) {
+      window.Elohim.hidePage(true);
+    }
+    if (kind === "sheet") renderSheet();
+    if (kind === "ntp") renderDials();
+    reportHole();
+  }
+
+  function ensureWebview(tab) {
+    var part = tab.priv ? "temp:" + tab.id : "persist:elohim";
+    if (!wv || wv.getAttribute("partition") !== part) {
+      if (wv) wv.remove();
+      wv = document.createElement("webview");
+      wv.setAttribute("partition", part);
+      wv.setAttribute("allowpopups", "on");
+      wv.style.display = "none";
+      document.getElementById("viewport").appendChild(wv);
+      wv.addEventListener("did-start-loading", function () { setProgress(30); });
+      wv.addEventListener("did-stop-loading", function () { setProgress(100); });
+      wv.addEventListener("page-title-updated", function (e) { noteTitle(e.title); });
+      wv.addEventListener("did-navigate", function (e) { noteNav(e.url); });
+      wv.addEventListener("did-navigate-in-page", function (e) { noteNav(e.url); });
+      wv.addEventListener("did-fail-load", function (e) {
+        if (e.errorCode === -3) return;
+        noteTitle("Unable to open");
+      });
+      wv.addEventListener("new-window", function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (!state.settings.popups) navigate(e.url, { background: false, fresh: true });
+      });
+      wv.addEventListener("found-in-page", function (e) {
+        var r = e.result || {};
+        document.getElementById("findn").textContent = r.matches ? (r.activeMatchOrdinal + " / " + r.matches) : "None";
+      });
+    }
+    return wv;
+  }
+
+  function noteTitle(title) {
+    var tab = current();
+    if (!tab || !title) return;
+    tab.title = title;
+    render();
+    remember(tab.url, title);
+    save();
+  }
+  function noteNav(url) {
+    var tab = current();
+    if (!tab || !url || !/^https?:/i.test(url)) return;
+    if (tab.entries[tab.cursor] !== url) {
+      tab.entries = tab.entries.slice(0, tab.cursor + 1);
+      tab.entries.push(url);
+      tab.cursor = tab.entries.length - 1;
+    }
+    tab.url = url;
+    tab.title = tab.title && tab.title !== "New tab" ? tab.title : hostOf(url);
+    if (document.activeElement !== urlEl) urlEl.value = url;
+    render();
+    remember(url, tab.title);
+    save();
+  }
+
+  function navigate(raw, opt) {
+    opt = opt || {};
+    closePop();
+    var tab = current();
+    if (opt.fresh) {
+      tab = blankTab(!!opt.priv);
+      state.tabs.push(tab);
+      state.active = state.tabs.length - 1;
+    }
+    var url = typeof raw === "string" && opt.resolved ? raw : resolveInput(raw);
+    if (!url) return;
+    if (!opt.fromHistory) {
+      tab.entries = tab.entries.slice(0, tab.cursor + 1);
+      tab.entries.push(url);
+      tab.cursor = tab.entries.length - 1;
+    }
+    tab.url = url;
+    tab.blocked = 0;
+    tab.title = classify(url) === "ntp" ? (tab.priv ? "Private" : "New tab") : (classify(url) === "sheet" ? sheetName(url) : (hostOf(url) || "Opening"));
+    urlEl.value = classify(url) === "web" ? url : "";
+    openInEngine(tab);
+    render();
+    save();
+  }
+  function sheetName(url) {
+    return { "elohim://settings": "Settings", "elohim://history": "History", "elohim://bookmarks": "Bookmarks", "elohim://downloads": "Downloads" }[url] || "Elohim";
+  }
+  function go(delta) {
+    var tab = current();
+    var next = tab.cursor + delta;
+    if (next < 0 || next >= tab.entries.length) return;
+    tab.cursor = next;
+    navigate(tab.entries[next], { resolved: true, fromHistory: true });
+  }
+
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    var tab = current();
+    tabsEl.innerHTML = "";
+    state.tabs.forEach(function (t, i) {
+      var b = document.createElement("div");
+      b.className = "tab" + (i === state.active ? " on" : "");
+      b.setAttribute("role", "tab");
+      b.tabIndex = 0;
+      b.innerHTML = (t.priv ? "<i></i>" : "") + "<b>" + esc(t.title || "New tab") + "</b>";
+      var x = document.createElement("button");
+      x.className = "x";
+      x.type = "button";
+      x.setAttribute("aria-label", "Close tab");
+      x.textContent = "×";
+      x.addEventListener("click", function (e) { e.stopPropagation(); closeTab(i); });
+      b.appendChild(x);
+      b.addEventListener("click", function () {
+        if (state.active === i) return;
+        state.active = i;
+        show(current());
+        render();
+        save();
+      });
+      tabsEl.appendChild(b);
+    });
+    var add = document.createElement("button");
+    add.id = "add";
+    add.type = "button";
+    add.setAttribute("aria-label", "New tab");
+    add.textContent = "+";
+    add.addEventListener("click", function () { navigate("elohim://new", { fresh: true, resolved: true }); });
+    tabsEl.appendChild(add);
+    document.getElementById("back").disabled = tab.cursor <= 0;
+    document.getElementById("fwd").disabled = tab.cursor >= tab.entries.length - 1;
+    document.getElementById("home").hidden = !state.settings.homeButton;
+    document.getElementById("priv").hidden = !tab.priv;
+    document.getElementById("shield").classList.toggle("on", state.settings.shields > 0);
+    var starred = state.bookmarks.some(function (b) { return b.url === tab.url; });
+    document.getElementById("star").classList.toggle("on", starred);
+    var bar = document.getElementById("bookmarks");
+    bar.hidden = !state.settings.bookmarkBar || !state.bookmarks.length;
+    bar.innerHTML = state.bookmarks.map(function (b) {
+      return '<a href="' + esc(b.url) + '">' + esc(b.title) + "</a>";
+    }).join("");
+    Array.prototype.forEach.call(bar.querySelectorAll("a"), function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); navigate(a.getAttribute("href"), { resolved: true }); });
+    });
+    document.getElementById("tabsBtn").setAttribute("aria-label", state.tabs.length + " tabs");
+    if (classify(tab.url) !== "web" && document.activeElement !== urlEl) urlEl.value = "";
+    reportHole();
+  }
+  function show(tab) { openInEngine(tab); if (document.activeElement !== urlEl && classify(tab.url) === "web") urlEl.value = tab.url; }
+
+  function renderDials() {
+    var dials = document.getElementById("dials");
+    dials.innerHTML = "";
+    state.bookmarks.slice(0, 8).forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.className = "dial";
+      btn.type = "button";
+      btn.innerHTML = "<b>" + esc(b.title) + "</b><span>" + esc(hostOf(b.url)) + "</span>";
+      btn.addEventListener("click", function () { navigate(b.url, { resolved: true }); });
+      dials.appendChild(btn);
+    });
+  }
+
+  function closeTab(i) {
+    state.tabs.splice(i, 1);
+    if (!state.tabs.length) state.tabs.push(blankTab(false));
+    if (state.active >= state.tabs.length) state.active = state.tabs.length - 1;
+    if (i < state.active) state.active -= 1;
+    show(current());
+    render();
+    save();
+  }
+
+  function closePop() {
+    menu.hidden = true;
+    shieldsPanel.hidden = true;
+    suggest.hidden = true;
+    switcher.hidden = true;
+  }
+
+  function renderSheet() {
+    var tab = current();
+    var url = tab.url;
+    var html = '<div class="wrap"><p class="eyebrow">Elohim</p><h1>' + esc(sheetName(url)) + "</h1>";
+    if (url === "elohim://settings") html += settingsHtml();
+    if (url === "elohim://history") {
+      html += state.history.length ? "" : "<p>No history yet.</p>";
+      html += '<div class="list">' + state.history.map(function (h, i) {
+        return '<button class="row" data-h="' + i + '" type="button"><b>' + esc(h.title || hostOf(h.url)) + '</b><small class="sub">' + esc(h.url) + "</small></button>";
+      }).join("") + '</div><button class="danger" id="clearHist" type="button">Clear history</button>';
+    }
+    if (url === "elohim://bookmarks") {
+      html += '<div class="list">' + state.bookmarks.map(function (b, i) {
+        return '<button class="row" data-b="' + i + '" type="button"><b>' + esc(b.title) + '</b><small class="sub">' + esc(b.url) + "</small></button>";
+      }).join("") + '</div><button class="danger" id="exportBm" type="button">Export bookmarks</button><button class="danger" id="importBm" type="button">Import bookmarks</button>';
+    }
+    if (url === "elohim://downloads") {
+      html += state.downloads.length ? "" : "<p>Nothing saved yet. Use Save link in the menu.</p>";
+      html += '<div class="list">' + state.downloads.map(function (d) {
+        return '<button class="row" data-d="' + esc(d.url) + '" type="button"><b>' + esc(d.name || hostOf(d.url)) + '</b><small class="sub">' + esc(d.url) + "</small></button>";
+      }).join("") + "</div>";
+    }
+    html += "</div>";
+    sheet.innerHTML = html;
+    sheet.querySelectorAll("[data-h]").forEach(function (btn) {
+      btn.addEventListener("click", function () { navigate(state.history[Number(btn.dataset.h)].url, { resolved: true }); });
+    });
+    sheet.querySelectorAll("[data-b]").forEach(function (btn) {
+      btn.addEventListener("click", function () { navigate(state.bookmarks[Number(btn.dataset.b)].url, { resolved: true }); });
+    });
+    sheet.querySelectorAll("[data-d]").forEach(function (btn) {
+      btn.addEventListener("click", function () { openOutside(btn.getAttribute("data-d")); });
+    });
+    var clear = document.getElementById("clearHist");
+    if (clear) clear.addEventListener("click", function () { state.history = []; save(); renderSheet(); });
+    var exp = document.getElementById("exportBm");
+    if (exp) exp.addEventListener("click", exportBookmarks);
+    var imp = document.getElementById("importBm");
+    if (imp) imp.addEventListener("click", importBookmarks);
+    bindSettings();
+  }
+
+  function settingsHtml() {
+    var s = state.settings;
+    var themes = THEMES.map(function (t) {
+      return '<button type="button" data-theme-pick="' + t + '"' + (state.theme === t ? ' class="on"' : "") + "><i></i>" + THEME_NAME[t] + "</button>";
+    }).join("");
+    var engines = Object.keys(ENGINES).map(function (id) {
+      return '<label><input type="radio" name="engine" value="' + id + '"' + (s.engine === id ? " checked" : "") + "> " + ENGINES[id][0] + "</label>";
+    }).join("");
+    function row(key, label, help) {
+      return '<label class="set"><span>' + label + (help ? "<small>" + help + "</small>" : "") + '</span><input type="checkbox" data-set="' + key + '"' + (s[key] ? " checked" : "") + "></label>";
+    }
+    return '<h2>Appearance</h2><div class="themes">' + themes + "</div>" +
+      row("bookmarkBar", "Bookmark bar") + row("homeButton", "Home button") +
+      '<label class="set"><span>Zoom<small id="zoomVal">' + s.zoom + '%</small></span><span><button type="button" id="zoomOut">−</button> <button type="button" id="zoomIn">+</button></span></label>' +
+      "<h2>Privacy</h2>" +
+      '<label class="set"><span>Shields<small>Standard blocks known trackers. Strict also blocks scripts from other sites, and some pages will break.</small></span><select id="shieldMode"><option value="0">Off</option><option value="1"' + (s.shields === 1 ? " selected" : "") + '>Standard</option><option value="2"' + (s.shields === 2 ? " selected" : "") + ">Strict</option></select></label>" +
+      row("httpsOnly", "HTTPS only", "Try the secure address first.") +
+      row("dnt", "Do Not Track and Global Privacy Control") +
+      row("thirdParty", "Allow third-party cookies", "Off by default, as in DuckDuckGo and Brave.") +
+      row("popups", "Allow pop-up windows") +
+      row("javascript", "JavaScript", "Off stops most modern sites. The Windows and Android apps apply this in the page engine.") +
+      '<p class="sub">Elohim does not store passwords. In this window, pages are read through Elohim so a site login may not stick. The Android and Windows apps use the device page engine, so logins stay on that device.</p>' +
+      '<button class="danger" id="fire" type="button">Clear history and the page memory of this window</button>' +
+      "<h2>Search</h2><div class=\"choice\">" + engines + "</div>" +
+      row("suggestions", "Suggestions from history and bookmarks") +
+      row("bangs", "Bangs", "!w, !g, !yt and the other short searches.") +
+      "<h2>On startup</h2>" +
+      row("restore", "Reopen tabs") +
+      row("clearOnExit", "Clear history when the window closes") +
+      row("desktop", "Request desktop sites") +
+      "<h2>Where this runs</h2><p>The same Elohim window is meant for Android, for Windows 11, and for the older Windows 8 machines. The Windows build uses the last desktop shell that still starts on Windows 8, so one install covers that Packard Bell and a current PC.</p>";
+  }
+
+  function bindSettings() {
+    sheet.querySelectorAll("[data-theme-pick]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.theme = btn.getAttribute("data-theme-pick");
+        save(); render(); renderSheet();
+      });
+    });
+    sheet.querySelectorAll("[data-set]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        var key = input.getAttribute("data-set");
+        state.settings[key] = !!input.checked;
+        if (key === "desktop" || key === "javascript" || key === "thirdParty" || key === "popups") pushNativeSettings();
+        save(); render();
+        if (classify(current().url) === "web") openInEngine(current());
+      });
+    });
+    sheet.querySelectorAll('input[name="engine"]').forEach(function (input) {
+      input.addEventListener("change", function () { state.settings.engine = input.value; save(); });
+    });
+    var mode = document.getElementById("shieldMode");
+    if (mode) mode.addEventListener("change", function () {
+      state.settings.shields = Number(mode.value);
+      save(); render();
+      if (native) window.Elohim.shields(state.settings.shields);
+      if (classify(current().url) === "web") openInEngine(current());
+    });
+    var zi = document.getElementById("zoomIn");
+    var zo = document.getElementById("zoomOut");
+    function setZoom(n) {
+      state.settings.zoom = Math.max(50, Math.min(200, n));
+      save();
+      applyZoom();
+      var label = document.getElementById("zoomVal");
+      if (label) label.textContent = state.settings.zoom + "%";
+    }
+    if (zi) zi.addEventListener("click", function () { setZoom(state.settings.zoom + 10); });
+    if (zo) zo.addEventListener("click", function () { setZoom(state.settings.zoom - 10); });
+    var fire = document.getElementById("fire");
+    if (fire) fire.addEventListener("click", function () {
+      state.history = [];
+      state.downloads = [];
+      localStorage.setItem("elohim-jar", uid() + uid());
+      if (native) window.Elohim.clearCookies();
+      save(); renderSheet();
+    });
+  }
+
+  function applyZoom() {
+    var z = state.settings.zoom / 100;
+    ntp.style.zoom = z;
+    sheet.style.zoom = z;
+    if (native) window.Elohim.zoom(state.settings.zoom);
+    if (wv && wv.setZoomFactor) { try { wv.setZoomFactor(z); } catch (e) {} }
+    else frame.style.zoom = String(z);
+  }
+  function pushNativeSettings() {
+    if (!native) return;
+    window.Elohim.javascript(!!state.settings.javascript);
+    window.Elohim.desktop(!!state.settings.desktop);
+    window.Elohim.thirdParty(!!state.settings.thirdParty);
+    window.Elohim.shields(state.settings.shields);
+    if (window.Elohim.popups) window.Elohim.popups(!!state.settings.popups);
+  }
+
+  function exportBookmarks() {
+    var blob = new Blob([JSON.stringify(state.bookmarks, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "elohim-bookmarks.json";
+    a.click();
+  }
+  function importBookmarks() {
+    var input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/json";
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        var data = JSON.parse(text);
+        if (!Array.isArray(data)) return;
+        data.forEach(function (b) {
+          if (b && /^https?:\/\//i.test(b.url) && !state.bookmarks.some(function (x) { return x.url === b.url; })) {
+            state.bookmarks.push({ title: String(b.title || hostOf(b.url)).slice(0, 80), url: b.url });
+          }
+        });
+        save(); renderSheet(); render();
+      }).catch(function () {});
+    });
+    input.click();
+  }
+
+  function openMenu() {
+    shieldsPanel.hidden = true;
+    suggest.hidden = true;
+    var items = [
+      ["New tab", "T", function () { navigate("elohim://new", { fresh: true, resolved: true }); }],
+      ["New private tab", "", function () { navigate("elohim://new", { fresh: true, resolved: true, priv: true }); }],
+      ["Bookmarks", "", function () { navigate("elohim://bookmarks", { resolved: true }); }],
+      ["History", "", function () { navigate("elohim://history", { resolved: true }); }],
+      ["Downloads", "", function () { navigate("elohim://downloads", { resolved: true }); }],
+      ["Find on page", "F", openFind],
+      ["Reader", "", askReader],
+      ["Translate", "", function () { var u = current().url; if (classify(u) === "web") navigate("https://translate.google.com/translate?sl=auto&tl=en&u=" + encodeURIComponent(u), { fresh: true, resolved: true }); }],
+      ["Copy link", "", function () { var u = current().url; if (classify(u) === "web") navigator.clipboard.writeText(u).catch(function () {}); closePop(); }],
+      ["Save link", "", saveLink],
+      ["Open outside", "", function () { if (classify(current().url) === "web") openOutside(current().url); }],
+      ["Print", "", doPrint],
+      ["View source", "", viewSource],
+      ["Settings", "", function () { navigate("elohim://settings", { resolved: true }); }],
+      ["Zoom " + state.settings.zoom + "%", "", function () { navigate("elohim://settings", { resolved: true }); }]
+    ];
+    menu.innerHTML = items.map(function (item, i) {
+      return '<button class="menu-item" type="button" data-i="' + i + '"><span>' + item[0] + "</span>" + (item[1] ? "<kbd>" + item[1] + "</kbd>" : "") + "</button>";
+    }).join("");
+    menu.hidden = false;
+    Array.prototype.forEach.call(menu.querySelectorAll("button"), function (btn) {
+      btn.addEventListener("click", function () { items[Number(btn.dataset.i)][2](); });
+    });
+  }
+
+  function openShields() {
+    menu.hidden = true;
+    var tab = current();
+    var mode = state.settings.shields === 0 ? "Off" : state.settings.shields === 2 ? "Strict" : "Standard";
+    shieldsPanel.innerHTML = '<strong>Shields ' + mode.toLowerCase() + "</strong><p class=\"sub\">" +
+      (tab.blocked ? tab.blocked + " trackers stopped on this page." : "Tracker blocking is " + mode.toLowerCase() + ".") +
+      '</p><button class="menu-item" type="button" id="shieldToggle">' + (state.settings.shields ? "Turn shields off" : "Turn shields on") + '</button><button class="menu-item" type="button" id="shieldSet">Shield settings</button>';
+    shieldsPanel.hidden = false;
+    document.getElementById("shieldToggle").addEventListener("click", function () {
+      state.settings.shields = state.settings.shields ? 0 : 1;
+      save(); render();
+      if (native) window.Elohim.shields(state.settings.shields);
+      if (classify(current().url) === "web") openInEngine(current());
+      closePop();
+    });
+    document.getElementById("shieldSet").addEventListener("click", function () { navigate("elohim://settings", { resolved: true }); });
+  }
+
+  function openFind() {
+    closePop();
+    findBar.hidden = false;
+    document.getElementById("findq").focus();
+  }
+  function runFind(back) {
+    var q = document.getElementById("findq").value;
+    if (native) window.Elohim.find(q || "");
+    else if (desktop && wv && wv.findInPage) wv.findInPage(q);
+    else if (!frame.hidden && frame.contentWindow) frame.contentWindow.postMessage({ source: "elohim-parent", cmd: "find", q: q, back: !!back }, "*");
+  }
+  function askReader() {
+    closePop();
+    if (native) {
+      window.Elohim.reader();
+      return;
+    }
+    if (desktop && wv && wv.executeJavaScript) {
+      wv.executeJavaScript("(document.body&&document.body.innerText||'').slice(0,80000)").then(function (text) {
+        showReader(current().title, text);
+      }).catch(function () {});
+      return;
+    }
+    if (!frame.hidden && frame.contentWindow) frame.contentWindow.postMessage({ source: "elohim-parent", cmd: "reader" }, "*");
+  }
+  function showReader(title, text) {
+    document.getElementById("readerTitle").textContent = title || "Reader";
+    document.getElementById("readerBody").textContent = text || "This page had no text to lift out.";
+    reader.hidden = false;
+  }
+  function doPrint() {
+    closePop();
+    if (native) window.Elohim.printPage();
+    else if (desktop && wv && wv.print) wv.print();
+    else if (!frame.hidden && frame.contentWindow) frame.contentWindow.postMessage({ source: "elohim-parent", cmd: "print" }, "*");
+  }
+  function saveLink() {
+    var url = current().url;
+    if (classify(url) !== "web") return;
+    state.downloads.unshift({ url: url, name: current().title || hostOf(url), at: Date.now() });
+    state.downloads = state.downloads.slice(0, 40);
+    save();
+    if (native) window.Elohim.download(url);
+    else openOutside(url);
+    closePop();
+  }
+  function openOutside(url) {
+    if (!url) return;
+    if (desktop && window.elohim.openExternal) window.elohim.openExternal(url);
+    else window.open(url, "_blank", "noopener");
+  }
+  function viewSource() {
+    var url = current().url;
+    closePop();
+    if (classify(url) !== "web" || native || desktop) return;
+    fetch("/api/browse?u=" + encodeURIComponent(url) + flags() + "&raw=1").then(function (r) { return r.text(); }).then(function (text) {
+      showReader("Source", text.slice(0, 20000));
+    }).catch(function () {});
+  }
+
+  function suggestions(q) {
+    if (!state.settings.suggestions) return [];
+    var s = q.trim().toLowerCase();
+    if (!s) return [];
+    var items = [];
+    state.bookmarks.concat(state.history).forEach(function (row) {
+      if (items.length >= 6) return;
+      var hay = ((row.title || "") + " " + row.url).toLowerCase();
+      if (hay.indexOf(s) !== -1 && !items.some(function (i) { return i.url === row.url; })) items.push(row);
+    });
+    return items;
+  }
+  function renderSuggest() {
+    var items = suggestions(urlEl.value);
+    if (!items.length || document.activeElement !== urlEl) { suggest.hidden = true; return; }
+    suggest.innerHTML = items.map(function (item, i) {
+      return '<button type="button" data-i="' + i + '" class="' + (i === suggestIndex ? "on" : "") + '"><span><b>' + esc(item.title || hostOf(item.url)) + '</b><small>' + esc(item.url) + "</small></span></button>";
+    }).join("");
+    suggest.hidden = false;
+    Array.prototype.forEach.call(suggest.querySelectorAll("button"), function (btn) {
+      btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      btn.addEventListener("click", function () {
+        navigate(items[Number(btn.dataset.i)].url, { resolved: true });
+      });
+    });
+  }
+
+  function reportHole() {
+    if (!native) return;
+    var web = classify(current().url) === "web" && reader.hidden && switcher.hidden;
+    if (!web) {
+      window.Elohim.hidePage(true);
+      window.Elohim.hole("0,0,0,0," + window.innerWidth + "," + window.innerHeight);
+      return;
+    }
+    var r = document.getElementById("viewport").getBoundingClientRect();
+    window.Elohim.hidePage(false);
+    window.Elohim.hole([r.left, r.top, r.right, r.bottom, window.innerWidth, window.innerHeight].join(","));
+  }
+
+  window.onNativeTitle = function (title, url) { if (url) noteNav(url); if (title) noteTitle(title); setProgress(100); };
+  window.onNativeProgress = function (n) { setProgress(n); };
+  window.onNativeShields = function (n) { current().blocked = n; };
+  window.onNativeFind = function (active, total) { document.getElementById("findn").textContent = total ? (active + " / " + total) : "None"; };
+  window.onNativeReader = function (title, text) { showReader(title, text); };
+  window.onNativeOpen = function (url) { if (url && state.settings.popups) navigate(url, { fresh: true, resolved: true }); };
+  window.onNativeIntent = function (url) { if (url) navigate(url, { resolved: true }); };
+  window.browserBack = function () {
+    if (!menu.hidden || !shieldsPanel.hidden || !switcher.hidden) { closePop(); return true; }
+    if (!reader.hidden) { reader.hidden = true; reportHole(); return true; }
+    if (!findBar.hidden) { findBar.hidden = true; return true; }
+    if (current().cursor > 0) { go(-1); return true; }
+    return false;
+  };
+
+  window.addEventListener("message", function (e) {
+    var d = e.data || {};
+    if (!d || d.source !== "elohim-browser") return;
+    if (frame.contentWindow && e.source !== frame.contentWindow) return;
+    var tab = current();
+    if (d.url && classify(tab.url) === "web") {
+      tab.blocked = d.blocked || 0;
+      if (d.title) tab.title = d.title;
+      setProgress(100);
+      render();
+      remember(tab.url, tab.title);
+      save();
+    }
+    if (d.open && /^https?:/i.test(d.open)) navigate(d.open, { fresh: true, resolved: true });
+    if (d.external) openOutside(d.external);
+    if (typeof d.find === "boolean") document.getElementById("findn").textContent = d.find ? "Found" : "None";
+    if (typeof d.reader === "string") showReader(d.title || tab.title, d.reader);
+  });
+
+  document.getElementById("back").addEventListener("click", function () { go(-1); });
+  document.getElementById("fwd").addEventListener("click", function () { go(1); });
+  document.getElementById("reload").addEventListener("click", function () {
+    var tab = current();
+    if (native && classify(tab.url) === "web") window.Elohim.load(tab.url);
+    else openInEngine(tab);
+  });
+  document.getElementById("home").addEventListener("click", function () { navigate("elohim://new", { resolved: true }); });
+  document.getElementById("star").addEventListener("click", function () {
+    var tab = current();
+    if (classify(tab.url) !== "web") return;
+    var i = state.bookmarks.findIndex(function (b) { return b.url === tab.url; });
+    if (i >= 0) state.bookmarks.splice(i, 1);
+    else state.bookmarks.unshift({ title: tab.title || hostOf(tab.url), url: tab.url });
+    save(); render();
+  });
+  document.getElementById("shield").addEventListener("click", function () {
+    if (shieldsPanel.hidden) openShields(); else shieldsPanel.hidden = true;
+  });
+  document.getElementById("menuBtn").addEventListener("click", function () {
+    if (menu.hidden) openMenu(); else menu.hidden = true;
+  });
+  document.getElementById("tabsBtn").addEventListener("click", function () {
+    menu.hidden = true;
+    switcher.hidden = !switcher.hidden;
+    if (switcher.hidden) return;
+    switcher.innerHTML = '<button class="card" type="button" id="switchNew"><b>New tab</b></button>' + state.tabs.map(function (t, i) {
+      return '<button class="card' + (i === state.active ? " on" : "") + '" type="button" data-tab="' + i + '"><b>' + esc(t.title || "Tab") + "</b><small class=\"sub\">" + esc(classify(t.url) === "web" ? hostOf(t.url) : sheetName(t.url)) + "</small></button>";
+    }).join("");
+    document.getElementById("switchNew").addEventListener("click", function () { switcher.hidden = true; navigate("elohim://new", { fresh: true, resolved: true }); });
+    switcher.querySelectorAll("[data-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.active = Number(btn.getAttribute("data-tab"));
+        switcher.hidden = true;
+        show(current());
+        render();
+        save();
+      });
+    });
+    reportHole();
+  });
+  urlEl.addEventListener("focus", function () { if (classify(current().url) === "web") urlEl.select(); });
+  urlEl.addEventListener("input", function () { suggestIndex = -1; renderSuggest(); });
+  urlEl.addEventListener("keydown", function (e) {
+    var items = suggestions(urlEl.value);
+    if (e.key === "ArrowDown") { suggestIndex = Math.min(items.length - 1, suggestIndex + 1); renderSuggest(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { suggestIndex = Math.max(-1, suggestIndex - 1); renderSuggest(); e.preventDefault(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (suggestIndex >= 0 && items[suggestIndex]) navigate(items[suggestIndex].url, { resolved: true });
+      else navigate(urlEl.value);
+    }
+    if (e.key === "Escape") closePop();
+  });
+  document.getElementById("search").addEventListener("submit", function (e) {
+    e.preventDefault();
+    navigate(document.getElementById("q").value);
+  });
+  document.getElementById("findq").addEventListener("input", function () { runFind(false); });
+  document.getElementById("findNext").addEventListener("click", function () { runFind(false); });
+  document.getElementById("findPrev").addEventListener("click", function () { runFind(true); });
+  document.getElementById("findDone").addEventListener("click", function () { findBar.hidden = true; });
+  document.getElementById("readerClose").addEventListener("click", function () { reader.hidden = true; reportHole(); });
+  document.addEventListener("keydown", function (e) {
+    var key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && key === "l") { e.preventDefault(); urlEl.focus(); urlEl.select(); }
+    if ((e.ctrlKey || e.metaKey) && key === "f") { e.preventDefault(); openFind(); }
+    if ((e.ctrlKey || e.metaKey) && key === "t" && (desktop || native)) { e.preventDefault(); navigate("elohim://new", { fresh: true, resolved: true }); }
+    if ((e.ctrlKey || e.metaKey) && key === "w" && (desktop || native)) { e.preventDefault(); closeTab(state.active); }
+    if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+    if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); go(1); }
+    if (e.key === "Escape") {
+      if (!reader.hidden) reader.hidden = true;
+      else closePop();
+    }
+  });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest("#menu") && !e.target.closest("#menuBtn")) menu.hidden = true;
+    if (!e.target.closest("#shieldsPanel") && !e.target.closest("#shield")) shieldsPanel.hidden = true;
+    if (!e.target.closest("#box")) suggest.hidden = true;
+  });
+  window.addEventListener("resize", reportHole);
+  window.addEventListener("pagehide", function () {
+    if (state.settings.clearOnExit) { state.history = []; save(); }
+  });
+  if (desktop && window.elohim.onDownload) {
+    window.elohim.onDownload(function (item) {
+      state.downloads.unshift({ url: item.url, name: item.name, at: Date.now() });
+      state.downloads = state.downloads.slice(0, 40);
+      save();
+    });
+  }
+  if (desktop && window.elohim.onOpen) {
+    window.elohim.onOpen(function (url) { navigate(url, { fresh: true, resolved: true }); });
+  }
+
+  applyZoom();
+  pushNativeSettings();
+  show(current());
+  render();
+  if (native && window.Elohim.takeIntent) {
+    var intent = window.Elohim.takeIntent();
+    if (intent) navigate(intent, { resolved: true });
+  }
+})();
+</script>
+</body>
+</html>

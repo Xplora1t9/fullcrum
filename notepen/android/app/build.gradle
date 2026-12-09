@@ -6,12 +6,21 @@ android {
     namespace 'com.elohim777.notepen'
     compileSdk 34
 
+    signingConfigs {
+        debug {
+            storeFile file("${rootDir}/debug.keystore")
+            storePassword "elohim777"
+            keyAlias "elohim"
+            keyPassword "elohim777"
+        }
+    }
+
     defaultConfig {
         applicationId "com.elohim777.notepen"
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName "1.3"
+        versionCode 5
+        versionName "1.4"
     }
 
     buildTypes {
@@ -24,4 +33,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
 }

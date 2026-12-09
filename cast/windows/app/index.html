@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ELOHIM 777 CAST</title>
+<style>
+  :root { color-scheme: dark; --bg:#07111f; --card:#10243f; --ink:#f4ecd8; --muted:#b7c4d8; --line:rgba(227,197,109,.35); --accent:#e4c56d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: linear-gradient(118deg, transparent 0 46%, rgba(227,197,109,.28) 46.2%, transparent 47%), #07111f; color: var(--ink); font: 15px/1.4 "Segoe UI", sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  h1 { font-family: Georgia, serif; font-size: 22px; font-weight: 500; margin: 0 8px 0 0; }
+  input { background: #0d1e36; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  #address { width: min(340px, 46vw); }
+  #pin { width: 110px; letter-spacing: .12em; }
+  button { font: inherit; color: var(--ink); background: #0d1e36; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #1a1208; border-color: transparent; font-weight: 650; }
+  #stage { position: relative; height: calc(100% - 58px); background: #000; display: flex; align-items: center; justify-content: center; }
+  #stage img { max-width: 100%; max-height: 100%; object-fit: contain; background: #000; }
+  #stage.fill img { width: 100%; height: 100%; object-fit: cover; }
+  #stage:fullscreen, #stage:-webkit-full-screen { height: 100%; width: 100%; background: #000; }
+  #empty { position: absolute; color: var(--muted); text-align: center; max-width: 420px; padding: 20px; }
+  #status { color: var(--accent); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ELOHIM 777 CAST</h1>
+  <input id="address" placeholder="http://127.0.0.1:8777" spellcheck="false">
+  <input id="pin" inputmode="numeric" maxlength="6" placeholder="PIN">
+  <button class="primary" id="connect" type="button">Connect</button>
+  <button id="auto" type="button">Auto-detect cable</button>
+  <button id="fit" type="button">Fill</button>
+  <button id="full" type="button">Full screen</button>
+  <button id="shot" type="button">Screenshot</button>
+  <button id="disconnect" type="button">Disconnect</button>
+  <span id="status"></span>
+</header>
+<div id="stage">
+  <div id="empty">The phone picture shows here. Plug in a USB-C or USB-A data cable, start casting on the phone, then connect.</div>
+  <img id="screen" alt="">
+</div>
+<script>
+(function () {
+  var address = document.getElementById("address");
+  var pin = document.getElementById("pin");
+  var screen = document.getElementById("screen");
+  var stage = document.getElementById("stage");
+  var empty = document.getElementById("empty");
+  var status = document.getElementById("status");
+  var fit = false;
+  var base = "";
+
+  try {
+    var saved = JSON.parse(localStorage.getItem("elohim777-cast") || "{}");
+    if (saved.address) address.value = saved.address;
+    if (saved.pin) pin.value = saved.pin;
+  } catch (e) {}
+  if (!address.value) address.value = "http://127.0.0.1:8777";
+  if (location.protocol === "http:" || location.protocol === "https:") address.value = location.origin;
+  if (!window.cast) document.getElementById("auto").style.display = "none";
+
+  function remember() {
+    try { localStorage.setItem("elohim777-cast", JSON.stringify({ address: address.value, pin: pin.value })); } catch (e) {}
+  }
+  function root() {
+    return address.value.trim().replace(/\/$/, "");
+  }
+  function say(text) { status.textContent = text || ""; }
+
+  async function connect() {
+    base = root();
+    var code = pin.value.trim();
+    if (!base || code.length < 4) { say("Type the address and the PIN from the phone."); return; }
+    remember();
+    say("Connecting…");
+    var probe = await fetch(base + "/frame?pin=" + encodeURIComponent(code), { cache: "no-store" });
+    if (probe.status === 401) throw new Error("Wrong PIN.");
+    if (probe.status === 429) throw new Error("Too many wrong PINs. Wait a minute.");
+    if (probe.status === 503) throw new Error("The phone has not sent a picture yet. Tap Start casting and allow the screen prompt.");
+    if (!probe.ok) throw new Error("The phone did not answer. Check the cable and the address.");
+    screen.src = base + "/stream?pin=" + encodeURIComponent(code) + "&t=" + Date.now();
+    empty.style.display = "none";
+    say("Live");
+  }
+
+  document.getElementById("connect").onclick = function () {
+    connect().catch(function (error) { say(error.message || "Could not connect."); });
+  };
+  document.getElementById("auto").onclick = function () {
+    say("Looking for the phone on the cable…");
+    window.cast.adbForward().then(function () {
+      address.value = "http://127.0.0.1:8777";
+      return connect();
+    }).catch(function (error) { say(error.message || "Auto-detect failed."); });
+  };
+  document.getElementById("fit").onclick = function () {
+    fit = !fit;
+    stage.classList.toggle("fill", fit);
+    this.textContent = fit ? "Fit" : "Fill";
+  };
+  document.getElementById("full").onclick = function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else stage.requestFullscreen();
+  };
+  document.getElementById("shot").onclick = function () {
+    var code = pin.value.trim();
+    fetch(root() + "/frame?pin=" + encodeURIComponent(code), { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error("No picture.");
+      return res.blob();
+    }).then(function (blob) {
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "phone-screen.jpg";
+      link.click();
+    }).catch(function (error) { say(error.message || "Screenshot failed."); });
+  };
+  document.getElementById("disconnect").onclick = function () {
+    screen.removeAttribute("src");
+    empty.style.display = "block";
+    say("Disconnected");
+  };
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "f" && event.target.tagName !== "INPUT") {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else stage.requestFullscreen();
+    }
+  });
+})();
+</script>
+</body>
+</html>

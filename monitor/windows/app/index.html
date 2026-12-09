@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en" data-theme="lapis">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elohim Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<script>
+try {
+  var saved = JSON.parse(localStorage.getItem("elohim-monitor") || "{}");
+  if (saved.theme) document.documentElement.dataset.theme = saved.theme;
+} catch (e) {}
+</script>
+<style>
+  :root, [data-theme="lapis"] {
+    --bg:#07111f; --bar:#0c1a30; --panel:#102848; --ink:#f4efe2; --muted:#b7c4ce;
+    --line:rgba(228,197,109,.32); --accent:#e4c56d; --accent-ink:#1a1408; --field:#081424;
+    --shadow:0 18px 50px rgba(0,0,0,.38); --vein:rgba(228,197,109,.16);
+  }
+  [data-theme="autumn"] {
+    --bg:#f3e6d0; --bar:#f7edd9; --panel:#fff8ee; --ink:#1a120e; --muted:#6d5646;
+    --line:rgba(90,58,36,.22); --accent:#9c3b2e; --accent-ink:#fff8ee; --field:#fff;
+    --shadow:0 16px 40px rgba(70,40,20,.12); --vein:rgba(156,59,46,.1);
+    color-scheme:light;
+  }
+  [data-theme="flame"] {
+    --bg:#140806; --bar:#24100c; --panel:#2c1410; --ink:#f8efe8; --muted:#d2b2a6;
+    --line:rgba(255,90,54,.4); --accent:#ff5a36; --accent-ink:#1a0a06; --field:#1a0c09;
+    --shadow:0 18px 50px rgba(0,0,0,.45); --vein:rgba(255,90,54,.16);
+  }
+  [data-theme="lime"] {
+    --bg:#07140c; --bar:#0d2216; --panel:#102818; --ink:#eef6e4; --muted:#b7cbb0;
+    --line:rgba(198,242,90,.35); --accent:#c6f25a; --accent-ink:#10210a; --field:#08160e;
+    --shadow:0 18px 50px rgba(0,0,0,.4); --vein:rgba(198,242,90,.14);
+  }
+  [data-theme="night"] {
+    --bg:#202124; --bar:#292a2d; --panel:#303134; --ink:#e8eaed; --muted:#bdc1c6;
+    --line:rgba(232,234,237,.16); --accent:#8ab4f8; --accent-ink:#0d1b2a; --field:#202124;
+    --shadow:0 18px 50px rgba(0,0,0,.4); --vein:rgba(138,180,248,.08);
+  }
+  [data-theme="neon"] {
+    --bg:#120816; --bar:#1c1024; --panel:#261433; --ink:#f8eef8; --muted:#cbb3d4;
+    --line:rgba(255,79,216,.38); --accent:#ff4fd8; --accent-ink:#1a0614; --field:#140818;
+    --shadow:0 18px 50px rgba(0,0,0,.45); --vein:rgba(255,79,216,.14);
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  html { color-scheme:dark; }
+  body {
+    font-family:Outfit, "Segoe UI", "Avenir Next", sans-serif;
+    background:var(--bg); color:var(--ink);
+  }
+  button, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  a { color:inherit; }
+  #app { height:100%; display:flex; flex-direction:column; min-height:0; }
+  #chrome { background:var(--panel); position:relative; z-index:5; }
+  #toolbar { display:flex; align-items:center; gap:8px; padding:8px 10px 4px; }
+  .tool {
+    width:40px; height:40px; flex:none; border:0; border-radius:10px; background:transparent; color:var(--ink);
+    display:grid; place-items:center;
+  }
+  .tool:hover { background:var(--field); }
+  .tool svg { width:18px; height:18px; display:block; }
+  #brand { display:flex; flex-direction:column; line-height:1.05; min-width:72px; }
+  #brand span { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); }
+  #brand strong { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:18px; }
+  #box { flex:1; min-width:0; display:flex; align-items:center; height:40px; padding:0 14px; border-radius:999px; background:var(--field); border:1px solid var(--line); }
+  #q { flex:1; min-width:0; height:36px; border:0; background:transparent; outline:none; }
+  #q::placeholder { color:var(--muted); }
+  #variants { display:flex; gap:6px; padding:4px 10px 8px; overflow-x:auto; }
+  #variants::-webkit-scrollbar { height:0; }
+  #variants button {
+    flex:none; height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line);
+    background:transparent; color:var(--muted);
+  }
+  #variants button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  #status { margin:0; padding:0 14px 8px; color:var(--muted); font-size:13px; }
+  #status b { color:var(--accent); font-weight:500; }
+  #stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 380px; }
+  #mapwrap { min-height:0; position:relative; background:var(--bg); }
+  #map { position:absolute; inset:0; background:var(--bg); }
+  #side {
+    min-height:0; overflow:auto; background:var(--bg); border-left:1px solid var(--line);
+    background-image:repeating-linear-gradient(-18deg, transparent, transparent 22px, var(--vein) 22px, var(--vein) 23px);
+    padding:8px 12px 20px;
+  }
+  section { margin:0 0 8px; }
+  section h2 {
+    font-family:Fraunces, Georgia, serif; font-weight:500; font-size:22px; margin:12px 0 8px;
+  }
+  #brief p { margin:0; font-size:16px; line-height:1.45; }
+  .card, .row {
+    display:block; width:100%; text-align:left; border:1px solid var(--line); background:var(--panel);
+    color:var(--ink); border-radius:14px; padding:12px 12px; margin:0 0 8px;
+  }
+  .card { text-decoration:none; }
+  .card:hover, .row:hover { border-color:var(--accent); }
+  .meta { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:12px; letter-spacing:.04em; text-transform:uppercase; }
+  .card b, .row b { display:block; margin-top:4px; font-weight:500; line-height:1.35; }
+  .quote { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .quote b { margin:0; font-family:Fraunces, Georgia, serif; font-size:18px; font-weight:500; }
+  .quote em { font-style:normal; color:var(--muted); }
+  .up { color:var(--accent); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .city { min-height:72px; }
+  .city b { font-family:Fraunces, Georgia, serif; font-size:20px; font-weight:500; }
+  #sources { color:var(--muted); font-size:12px; line-height:1.4; margin:12px 0 0; }
+  #dock { display:none; }
+  #sheet {
+    position:fixed; inset:0; z-index:40; background:var(--bg); color:var(--ink); overflow:auto;
+    background-image:repeating-linear-gradient(-18deg, transparent, transparent 22px, var(--vein) 22px, var(--vein) 23px);
+  }
+  #sheet .wrap { max-width:640px; margin:0 auto; padding:22px 22px 48px; }
+  .eyebrow { margin:0 0 8px; letter-spacing:.16em; text-transform:uppercase; font-size:12px; color:var(--accent); }
+  #sheet h1 { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:48px; line-height:.95; margin:0 0 12px; }
+  .themes { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .themes button {
+    display:flex; align-items:center; gap:8px; height:44px; border-radius:10px; border:1px solid var(--line);
+    background:var(--field); color:var(--ink); padding:0 10px;
+  }
+  .themes button.on { border-color:var(--accent); }
+  .themes i { width:16px; height:16px; border-radius:50%; flex:none; }
+  [data-theme-pick="lapis"] i { background:#07111f; box-shadow:inset 0 0 0 2px #e4c56d; }
+  [data-theme-pick="autumn"] i { background:#f3e6d0; box-shadow:inset 0 0 0 2px #9c3b2e; }
+  [data-theme-pick="flame"] i { background:#140806; box-shadow:inset 0 0 0 2px #ff5a36; }
+  [data-theme-pick="lime"] i { background:#07140c; box-shadow:inset 0 0 0 2px #c6f25a; }
+  [data-theme-pick="night"] i { background:#202124; box-shadow:inset 0 0 0 2px #8ab4f8; }
+  [data-theme-pick="neon"] i { background:#120816; box-shadow:inset 0 0 0 2px #ff4fd8; }
+  .choice { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 16px; }
+  .choice button { height:36px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--field); }
+  .choice button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .leaflet-container { background:var(--bg); font-family:inherit; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:var(--panel); color:var(--ink); box-shadow:var(--shadow); }
+  .leaflet-popup-content { margin:10px 12px; }
+  .leaflet-popup-content a { color:var(--accent); }
+  .leaflet-bar a { background:var(--panel); color:var(--ink); border-bottom-color:var(--line); }
+  .leaflet-control-attribution { background:rgba(0,0,0,.45); color:#d9d3c4; }
+  .leaflet-control-attribution a { color:#e4c56d; }
+  .quake, .flare { background:transparent !important; border:0 !important; }
+  .quake i, .flare i { display:block; width:100%; height:100%; border-radius:50%; background:var(--accent); }
+  .quake i { box-shadow:0 0 0 5px rgba(228,197,109,.28); }
+  .flare i { border-radius:2px; transform:rotate(45deg) scale(.72); }
+  .empty { color:var(--muted); margin:8px 0; }
+  @media (max-width: 840px) {
+    #stage { display:block; position:relative; }
+    #mapwrap { position:absolute; inset:0; display:none; }
+    #side { position:absolute; inset:0; border-left:0; display:none; }
+    #app[data-view="map"] #mapwrap { display:block; }
+    #app[data-view="news"] #side, #app[data-view="markets"] #side, #app[data-view="watch"] #side { display:block; }
+    #app[data-view="news"] #side section, #app[data-view="markets"] #side section, #app[data-view="watch"] #side section { display:none; }
+    #app[data-view="news"] #brief, #app[data-view="news"] #news, #app[data-view="news"] #cyber { display:block; }
+    #app[data-view="markets"] #markets { display:block; }
+    #app[data-view="watch"] #watch, #app[data-view="watch"] #climate { display:block; }
+    #dock {
+      display:flex; flex:none; background:var(--bar); border-top:1px solid var(--line);
+      padding-bottom:env(safe-area-inset-bottom);
+    }
+    #dock button { flex:1; height:52px; border:0; background:transparent; color:var(--muted); }
+    #dock button.on { color:var(--accent); }
+    .grid2 { grid-template-columns:1fr 1fr; }
+    #sheet h1 { font-size:40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior:auto !important; transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app" data-view="map">
+  <header id="chrome">
+    <div id="toolbar">
+      <button type="button" class="tool" id="menuBtn" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div id="brand"><span>Elohim</span><strong>Monitor</strong></div>
+      <label id="box"><input id="q" type="search" placeholder="Search the desk" autocomplete="off" enterkeyhint="search"></label>
+      <button type="button" class="tool" id="refresh" aria-label="Refresh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 4v5h-5"/></svg>
+      </button>
+    </div>
+    <div id="variants" role="tablist"></div>
+    <p id="status">Opening the desk.</p>
+  </header>
+  <div id="stage">
+    <div id="mapwrap"><div id="map"></div></div>
+    <aside id="side">
+      <section id="brief"><h2>Brief</h2><p class="empty">Reading the feeds.</p></section>
+      <section id="news"></section>
+      <section id="markets"></section>
+      <section id="watch"></section>
+      <section id="climate"></section>
+      <section id="cyber"></section>
+      <p id="sources"></p>
+    </aside>
+  </div>
+  <nav id="dock">
+    <button type="button" data-view="map" class="on">Map</button>
+    <button type="button" data-view="news">News</button>
+    <button type="button" data-view="markets">Markets</button>
+    <button type="button" data-view="watch">Watch</button>
+  </nav>
+  <div id="sheet" hidden>
+    <div class="wrap">
+      <p class="eyebrow">Elohim 777</p>
+      <h1>Settings</h1>
+      <h2>Theme</h2>
+      <div class="themes" id="themeList"></div>
+      <h2>Desk</h2>
+      <div class="choice" id="deskList"></div>
+      <p>World, tech, finance, commodity, energy, and a quieter happy desk. The map, headlines, markets, weather, cyber notes, and disaster alerts stay on the public feeds named at the bottom of the desk.</p>
+      <p id="browserLink"></p>
+      <button type="button" class="tool" id="closeSheet" aria-label="Close" style="width:auto;padding:0 14px">Close</button>
+    </div>
+  </div>
+</div>
+<script src="vendor/leaflet.js"></script>
+<script>
+(function () {
+  var THEMES = ["lapis", "autumn", "flame", "lime", "night", "neon"];
+  var THEME_NAME = { lapis: "Lapis", autumn: "Autumn", flame: "Flame", lime: "Lime", night: "Night", neon: "Neon" };
+  var VARIANTS = [
+    ["world", "World"], ["tech", "Tech"], ["finance", "Finance"],
+    ["commodity", "Commodity"], ["energy", "Energy"], ["happy", "Happy"]
+  ];
+  var PLACES = [
+    ["Nigeria", 9.1, 8.7], ["Ghana", 7.9, -1.2], ["Kenya", 0.2, 37.9], ["South Africa", -30.6, 22.9],
+    ["Egypt", 26.8, 30.8], ["United States", 39.8, -98.6], ["Canada", 56, -106], ["Mexico", 23.6, -102.5],
+    ["Brazil", -14.2, -51.9], ["United Kingdom", 54, -2], ["France", 46.2, 2.2], ["Germany", 51.2, 10.4],
+    ["Ukraine", 49, 32], ["Russia", 61, 105], ["Israel", 31.4, 35.1], ["Iran", 32.4, 53.7],
+    ["Saudi Arabia", 24, 45], ["United Arab Emirates", 24, 54], ["India", 21, 78], ["China", 35, 104],
+    ["Japan", 36, 138], ["South Korea", 36, 128], ["Australia", -25, 134], ["Indonesia", -2, 118],
+    ["Turkey", 39, 35], ["Syria", 35, 38], ["Lebanon", 33.9, 35.9], ["Sudan", 15, 30],
+    ["Ethiopia", 9, 40], ["Congo", -2.9, 23.6], ["Pakistan", 30, 69], ["Taiwan", 23.7, 121]
+  ];
+  var GRIM = /war|kill|dead|death|crash|attack|missile|bomb|murder|shoot|disaster|earthquake|flood|cyclone|hurricane/i;
+
+  var state = { theme: "lapis", variant: "world", view: "map", query: "" };
+  try { Object.assign(state, JSON.parse(localStorage.getItem("elohim-monitor") || "{}")); } catch (e) {}
+  if (THEMES.indexOf(state.theme) < 0) state.theme = "lapis";
+  if (!VARIANTS.some(function (v) { return v[0] === state.variant; })) state.variant = "world";
+  document.documentElement.dataset.theme = state.theme;
+
+  var data = null;
+  try { data = JSON.parse(localStorage.getItem("elohim-monitor-data") || "null"); } catch (e) {}
+  var map, layer, marks, timer;
+
+  function save() {
+    localStorage.setItem("elohim-monitor", JSON.stringify({ theme: state.theme, variant: state.variant, view: state.view }));
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "\u0026amp;", "<": "\u0026lt;", ">": "\u0026gt;", "\"": "\u0026quot;", "'": "\u0026#39;" }[c];
+    });
+  }
+  function money(n) {
+    if (!isFinite(n)) return "—";
+    if (Math.abs(n) >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+    if (Math.abs(n) >= 100) return n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+    return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+  function pct(n) {
+    if (!isFinite(n)) return "—";
+    return (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+  }
+  function when(value) {
+    var t = Date.parse(value);
+    if (!t && typeof value === "number") t = value;
+    if (!t) return "";
+    var mins = Math.round((Date.now() - t) / 60000);
+    if (mins < 1) return "now";
+    if (mins < 60) return mins + "m";
+    var hours = Math.round(mins / 60);
+    if (hours < 36) return hours + "h";
+    return Math.round(hours / 24) + "d";
+  }
+  function sky(code) {
+    if (code === 0) return "Clear";
+    if (code <= 3) return "Cloud";
+    if (code === 45 || code === 48) return "Fog";
+    if (code <= 67) return "Rain";
+    if (code <= 77) return "Snow";
+    if (code <= 82) return "Showers";
+    if (code >= 95) return "Storm";
+    return "Sky";
+  }
+  function tiles() {
+    var light = state.theme === "autumn";
+    return L.tileLayer(light
+      ? "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+      : "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 19
+    });
+  }
+  function ensureMap() {
+    if (map || !window.L) return;
+    map = L.map("map", { worldCopyJump: true, zoomControl: true }).setView([18, 8], 2);
+    layer = tiles().addTo(map);
+    setTimeout(function () { map.invalidateSize(); }, 60);
+  }
+  function paintMap() {
+    ensureMap();
+    if (!map || !data) return;
+    if (layer) map.removeLayer(layer);
+    layer = tiles().addTo(map);
+    if (marks) map.removeLayer(marks);
+    marks = L.layerGroup().addTo(map);
+    (data.quakes || []).forEach(function (q) {
+      var size = Math.max(12, Math.min(28, q.mag * 3));
+      var marker = L.marker([q.lat, q.lon], {
+        icon: L.divIcon({ className: "quake", html: "<i></i>", iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
+      });
+      marker.bindPopup("<b>M" + esc(Number(q.mag).toFixed(1)) + "</b><br>" + esc(q.place) + (q.url ? "<br><a href='" + esc(q.url) + "' target='_blank' rel='noopener'>USGS</a>" : ""));
+      marker.addTo(marks);
+    });
+    (data.disasters || []).forEach(function (d) {
+      if (d.lat == null || d.lon == null) return;
+      var marker = L.marker([d.lat, d.lon], {
+        icon: L.divIcon({ className: "flare", html: "<i></i>", iconSize: [16, 16], iconAnchor: [8, 8] })
+      });
+      marker.bindPopup("<b>" + esc(d.title) + "</b>" + (d.link ? "<br><a href='" + esc(d.link) + "' target='_blank' rel='noopener'>GDACS</a>" : ""));
+      marker.addTo(marks);
+    });
+  }
+  function matchQuery(text) {
+    var q = state.query.trim().toLowerCase();
+    if (!q) return true;
+    return String(text || "").toLowerCase().indexOf(q) >= 0;
+  }
+  function newsFor() {
+    var rows = (data && data.news) || [];
+    rows = rows.filter(function (item) { return matchQuery(item.title + " " + item.source); });
+    var v = state.variant;
+    if (v === "tech") return rows.filter(function (item) { return item.desk === "tech" || item.desk === "cyber"; });
+    if (v === "finance" || v === "commodity") return rows.filter(function (item) { return item.desk === "finance"; });
+    if (v === "energy") return rows.filter(function (item) { return /energy|oil|gas|power|climate|solar|grid|opec/i.test(item.title) || item.desk === "science"; });
+    if (v === "happy") return rows.filter(function (item) { return !GRIM.test(item.title); });
+    return rows.filter(function (item) { return item.desk === "world" || item.desk === "science"; });
+  }
+  function cyberFor() {
+    return ((data && data.news) || []).filter(function (item) {
+      return item.desk === "cyber" && matchQuery(item.title);
+    }).slice(0, 6);
+  }
+  function quotesFor() {
+    var rows = (data && data.markets) || [];
+    var v = state.variant;
+    if (v === "commodity") rows = rows.filter(function (item) { return item.group === "commodity"; });
+    else if (v === "energy") rows = rows.filter(function (item) { return item.group === "energy"; });
+    else if (v === "finance" || v === "world") rows = rows.filter(function (item) { return item.group === "finance" || item.group === "commodity"; });
+    return rows;
+  }
+  function signals() {
+    var counts = PLACES.map(function (p) { return { name: p[0], lat: p[1], lon: p[2], n: 0, mag: 0 }; });
+    var blob = ((data && data.news) || []).map(function (item) { return item.title; }).join(" \n ");
+    var places = ((data && data.quakes) || []).map(function (q) { return q.place; }).join(" \n ");
+    counts.forEach(function (c) {
+      var re = new RegExp(c.name, "ig");
+      c.n = (blob.match(re) || []).length;
+      (data && data.quakes || []).forEach(function (q) {
+        if (q.place && q.place.indexOf(c.name) >= 0) c.mag += q.mag;
+      });
+    });
+    return counts.filter(function (c) { return c.n || c.mag; }).sort(function (a, b) { return (b.n * 2 + b.mag) - (a.n * 2 + a.mag); }).slice(0, 6);
+  }
+  function brief() {
+    if (!data) return "Reading the feeds.";
+    var headlines = newsFor();
+    var top = (data.quakes || [])[0];
+    var sp = (data.markets || []).filter(function (m) { return m.symbol === "^GSPC"; })[0];
+    var parts = [];
+    parts.push(headlines.length ? headlines.length + " headlines on the " + state.variant + " desk." : "The " + state.variant + " desk is quiet.");
+    if (top) parts.push("Largest listed quake is M" + top.mag.toFixed(1) + " " + top.place + ".");
+    if (sp) parts.push("S&P 500 is " + money(sp.price) + " (" + pct(sp.change) + ").");
+    if (state.variant === "happy") parts.push("Grim headlines are set aside on this desk.");
+    return parts.join(" ");
+  }
+  function card(item) {
+    return '<a class="card" href="' + esc(item.link) + '" target="_blank" rel="noopener"><span class="meta"><span>' + esc(item.source || "Desk") + "</span><span>" + esc(when(item.date)) + '</span></span><b>' + esc(item.title) + "</b></a>";
+  }
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    document.getElementById("app").dataset.view = state.view;
+    var variants = document.getElementById("variants");
+    variants.innerHTML = VARIANTS.map(function (v) {
+      return '<button type="button" data-variant="' + v[0] + '"' + (state.variant === v[0] ? ' class="on"' : "") + ">" + v[1] + "</button>";
+    }).join("");
+    document.querySelectorAll("#dock button").forEach(function (btn) {
+      btn.classList.toggle("on", btn.getAttribute("data-view") === state.view);
+    });
+    var age = data && data.updated ? when(data.updated) : "";
+    document.getElementById("status").innerHTML = "<b>Live</b> · " + (age && age !== "now" ? esc(age) + " ago" : "Just now") + " · " + esc(state.variant);
+    document.querySelector("#brief p").textContent = brief();
+    var headlines = newsFor().slice(0, 8);
+    document.getElementById("news").innerHTML = "<h2>News</h2>" + (headlines.length ? headlines.map(card).join("") : '<p class="empty">No headlines for this desk.</p>');
+    var quotes = quotesFor();
+    var coins = state.variant === "energy" || state.variant === "happy" ? [] : (data && data.crypto) || [];
+    var fx = (data && data.fx) || [];
+    var marketHtml = quotes.map(function (q) {
+      return '<div class="row quote"><b>' + esc(q.name) + (q.unit ? " " + esc(q.unit) : "") + '</b><span>' + money(q.price) + ' <em class="' + (q.change >= 0 ? "up" : "") + '">' + pct(q.change) + "</em></span></div>";
+    }).join("");
+    marketHtml += coins.map(function (q) {
+      return '<div class="row quote"><b>' + esc(q.name) + '</b><span>' + money(q.price) + ' <em class="' + (q.change >= 0 ? "up" : "") + '">' + pct(q.change) + "</em></span></div>";
+    }).join("");
+    if (state.variant !== "tech" && state.variant !== "happy") {
+      marketHtml += '<div class="grid2">' + fx.slice(0, 8).map(function (row) {
+        return '<div class="row"><span class="meta"><span>USD</span></span><b>' + esc(row.code) + " " + (row.rate >= 100 ? money(row.rate) : row.rate.toFixed(3)) + "</b></div>";
+      }).join("") + "</div>";
+    }
+    document.getElementById("markets").innerHTML = "<h2>Markets</h2>" + (marketHtml || '<p class="empty">Markets have not come in.</p>');
+    var watch = signals();
+    var disasters = ((data && data.disasters) || []).filter(function (d) { return matchQuery(d.title); }).slice(0, 5);
+    document.getElementById("watch").innerHTML = "<h2>Watch</h2>" +
+      (watch.length ? watch.map(function (c) {
+        return '<button type="button" class="row" data-lat="' + c.lat + '" data-lon="' + c.lon + '"><span class="meta"><span>Headline heat</span><span>' + c.n + "</span></span><b>" + esc(c.name) + "</b></button>";
+      }).join("") : '<p class="empty">No place is standing out in the headlines.</p>') +
+      disasters.map(function (d) { return card({ title: d.title, link: d.link || "#", source: "GDACS", date: d.date }); }).join("");
+    var skies = (data && data.climate) || [];
+    document.getElementById("climate").innerHTML = "<h2>Climate</h2><div class='grid2'>" + skies.map(function (c) {
+      return '<button type="button" class="row city" data-lat="' + c.lat + '" data-lon="' + c.lon + '"><span class="meta"><span>' + sky(c.code) + '</span><span>' + Math.round(c.wind) + ' km/h</span></span><b>' + esc(c.name) + " " + Math.round(c.temp) + "°</b></button>";
+    }).join("") + "</div>";
+    var cyber = cyberFor();
+    document.getElementById("cyber").innerHTML = "<h2>Cyber</h2>" + (cyber.length ? cyber.map(card).join("") : '<p class="empty">No cyber notes yet.</p>');
+    var sources = (data && data.sources) || [];
+    document.getElementById("sources").textContent = sources.length ? "Sources: " + sources.join(", ") + "." : "";
+    paintMap();
+    save();
+  }
+  function fly(lat, lon) {
+    state.view = "map";
+    render();
+    if (map) map.flyTo([lat, lon], 4, { duration: 0.8 });
+  }
+  async function direct() {
+    async function text(url) {
+      var res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      return res.text();
+    }
+    function items(xml, source, desk) {
+      return xml.split(/<item[\s>]/i).slice(1, 8).map(function (chunk) {
+        function pick(name) {
+          var m = chunk.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">", "i"));
+          if (!m) return "";
+          return m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").replace(/\u0026amp;/g, "&").replace(/&#39;/g, "'").trim();
+        }
+        return { title: pick("title"), link: pick("link"), source: source, date: pick("pubDate"), desk: desk };
+      }).filter(function (item) { return item.title && item.link.indexOf("http") === 0; });
+    }
+    var feeds = [
+      ["https://feeds.bbci.co.uk/news/world/rss.xml", "BBC World", "world"],
+      ["https://feeds.bbci.co.uk/news/technology/rss.xml", "BBC Tech", "tech"],
+      ["https://feeds.bbci.co.uk/news/business/rss.xml", "BBC Business", "finance"],
+      ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "BBC Science", "science"],
+      ["https://www.bleepingcomputer.com/feed/", "BleepingComputer", "cyber"]
+    ];
+    var news = [];
+    await Promise.all(feeds.map(function (feed) {
+      return text(feed[0]).then(function (xml) { news = news.concat(items(xml, feed[1], feed[2])); }).catch(function () {});
+    }));
+    var quakes = [];
+    try {
+      var geo = JSON.parse(await text("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"));
+      quakes = (geo.features || []).slice(0, 40).map(function (f) {
+        var c = (f.geometry && f.geometry.coordinates) || [];
+        return { mag: f.properties.mag, place: f.properties.place, time: f.properties.time, lon: c[0], lat: c[1], url: f.properties.url };
+      });
+    } catch (e) {}
+    return { updated: new Date().toISOString(), news: news, quakes: quakes, markets: [], crypto: [], fx: [], climate: [], disasters: [], sources: ["BBC", "USGS"] };
+  }
+  async function load() {
+    document.getElementById("status").innerHTML = "<b>Live</b> · Reading the feeds";
+    var next = null;
+    try {
+      var res = await fetch("/api/monitor", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      next = await res.json();
+    } catch (e) {
+      try { next = await direct(); } catch (err) { next = null; }
+    }
+    if (!next) {
+      document.getElementById("status").textContent = "The feeds did not answer. Try refresh.";
+      return;
+    }
+    data = next;
+    try { localStorage.setItem("elohim-monitor-data", JSON.stringify(data)); } catch (e) {}
+    render();
+  }
+  function settings() {
+    var sheet = document.getElementById("sheet");
+    document.getElementById("themeList").innerHTML = THEMES.map(function (t) {
+      return '<button type="button" data-theme-pick="' + t + '"' + (state.theme === t ? ' class="on"' : "") + "><i></i>" + THEME_NAME[t] + "</button>";
+    }).join("");
+    document.getElementById("deskList").innerHTML = VARIANTS.map(function (v) {
+      return '<button type="button" data-desk="' + v[0] + '"' + (state.variant === v[0] ? ' class="on"' : "") + ">" + v[1] + "</button>";
+    }).join("");
+    var link = document.getElementById("browserLink");
+    if (location.protocol === "http:" || location.protocol === "https:") link.innerHTML = '<a href="/browser/index.html">Open Elohim browser</a>';
+    else link.textContent = "";
+    sheet.hidden = false;
+  }
+  window.monitorBack = function () {
+    var sheet = document.getElementById("sheet");
+    if (!sheet.hidden) { sheet.hidden = true; return true; }
+    if (state.query) { state.query = ""; document.getElementById("q").value = ""; render(); return true; }
+    if (state.view !== "map") { state.view = "map"; render(); return true; }
+    return false;
+  };
+  document.getElementById("menuBtn").onclick = settings;
+  document.getElementById("closeSheet").onclick = function () { document.getElementById("sheet").hidden = true; };
+  document.getElementById("refresh").onclick = load;
+  document.getElementById("variants").onclick = function (event) {
+    var btn = event.target.closest("button");
+    if (!btn) return;
+    state.variant = btn.getAttribute("data-variant");
+    render();
+  };
+  document.getElementById("dock").onclick = function (event) {
+    var btn = event.target.closest("button");
+    if (!btn) return;
+    state.view = btn.getAttribute("data-view");
+    render();
+    if (map) setTimeout(function () { map.invalidateSize(); }, 40);
+  };
+  document.getElementById("side").onclick = function (event) {
+    var btn = event.target.closest("[data-lat]");
+    if (!btn) return;
+    fly(Number(btn.getAttribute("data-lat")), Number(btn.getAttribute("data-lon")));
+  };
+  document.getElementById("sheet").onclick = function (event) {
+    var theme = event.target.closest("[data-theme-pick]");
+    if (theme) { state.theme = theme.getAttribute("data-theme-pick"); render(); settings(); return; }
+    var desk = event.target.closest("[data-desk]");
+    if (desk) { state.variant = desk.getAttribute("data-desk"); render(); settings(); }
+  };
+  document.getElementById("q").addEventListener("input", function (event) {
+    state.query = event.target.value;
+    var hit = PLACES.concat((data && data.climate || []).map(function (c) { return [c.name, c.lat, c.lon]; })).find(function (p) {
+      return p[0].toLowerCase() === state.query.trim().toLowerCase();
+    });
+    render();
+    if (hit && map) map.flyTo([hit[1], hit[2]], 4, { duration: 0.6 });
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "/" && document.activeElement !== document.getElementById("q")) {
+      event.preventDefault();
+      document.getElementById("q").focus();
+    }
+    if (event.key === "Escape") window.monitorBack();
+  });
+  document.getElementById("q").value = state.query || "";
+  ensureMap();
+  render();
+  load();
+  timer = setInterval(load, 180000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
