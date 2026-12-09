@@ -1,0 +1,539 @@
+package com.elohim777.player;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.FileInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Hosts the Elohim 777 player (assets/www/index.html) in a WebView and adds:
+ *  - a native folder picker (Storage Access Framework) that keeps access between launches
+ *  - streaming of those files to the page via https://app.local/saf/<index>, with Range support
+ *  - a media session so lock screen, notification, and the home widget can control playback
+ *  - a device scan for music already on the phone
+ */
+public class MainActivity extends Activity {
+
+    private static final String HOST = "app.local";
+    private static final int REQ_TREE = 1;
+    private static final int REQ_FILES = 2;
+    private static final int REQ_NOTIF = 3;
+    private static final int REQ_MEDIA = 4;
+    private static final int SCAN_CAP = 4000;
+
+    static volatile MainActivity front;
+    static volatile String pending;
+
+    private WebView web;
+    private ValueCallback<Uri[]> chooserCallback;
+
+    // Stable index -> document mapping; only ever appended to, so URLs stay valid.
+    private final List<Uri> files = new ArrayList<>();
+    private final List<String> mimes = new ArrayList<>();
+    private final Map<String, Integer> indexByDoc = new HashMap<>();
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    static void clock(long pos, long dur, boolean playing) {
+        MainActivity a = front;
+        if (a == null || a.web == null) return;
+        a.ui.post(() -> {
+            if (a.web != null) {
+                a.web.evaluateJavascript(
+                    "window.onNativeClock&&window.onNativeClock(" + pos + "," + dur + "," + playing + ")",
+                    null);
+            }
+        });
+    }
+
+    static void command(String cmd) {
+        MainActivity a = front;
+        if (a == null || a.web == null) {
+            pending = cmd;
+            return;
+        }
+        deliver(a, cmd);
+    }
+
+    private static void deliver(MainActivity a, String cmd) {
+        final String quoted = org.json.JSONObject.quote(cmd);
+        a.ui.post(() -> {
+            if (a.web != null) {
+                a.web.evaluateJavascript("window.nativeTransport&&window.nativeTransport(" + quoted + ")", null);
+            }
+        });
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        front = this;
+
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+        }
+
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF0A0A12);
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+
+        web.addJavascriptInterface(new Bridge(), "Android");
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return serve(request);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                askMediaPermission();
+                rescanAll();
+                if (pending != null) {
+                    String cmd = pending;
+                    pending = null;
+                    deliver(MainActivity.this, cmd);
+                }
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (chooserCallback != null) chooserCallback.onReceiveValue(null);
+                chooserCallback = cb;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILES);
+                } catch (Exception e) {
+                    chooserCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (front == this) front = null;
+        super.onDestroy();
+    }
+
+    private void askBattery() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        if (getSharedPreferences("elohim", MODE_PRIVATE).getBoolean("askedBattery", false)) return;
+        getSharedPreferences("elohim", MODE_PRIVATE).edit().putBoolean("askedBattery", true).apply();
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    /* ---------------- JS bridge ---------------- */
+
+    private class Bridge {
+        @JavascriptInterface
+        public void pickFolder() {
+            ui.post(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                startActivityForResult(i, REQ_TREE);
+            });
+        }
+
+        @JavascriptInterface
+        public void playUri(String index, String title, boolean start) {
+            ui.post(() -> {
+                try {
+                    int i = Integer.parseInt(index);
+                    Uri uri;
+                    synchronized (files) { uri = files.get(i); }
+                    PlaybackService.open(MainActivity.this, uri.toString(), title, start);
+                    askBattery();
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void playerCmd(String cmd) {
+            if (cmd == null) return;
+            if (cmd.startsWith("seek:")) {
+                try { PlaybackService.seek(MainActivity.this, Long.parseLong(cmd.substring(5))); } catch (Exception ignored) {}
+                return;
+            }
+            if ("play".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_PLAY);
+            else if ("pause".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_PAUSE);
+            else if ("toggle".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_TOGGLE);
+        }
+
+        @JavascriptInterface
+        public void setPlaying(boolean playing, String title) {
+            PlaybackService.state(MainActivity.this, playing, title == null ? "" : title, 0, 0);
+        }
+
+        @JavascriptInterface
+        public void setPlayback(boolean playing, String title, int positionMs, int durationMs) {
+            PlaybackService.state(MainActivity.this, playing, title == null ? "" : title, positionMs, durationMs);
+        }
+
+        @JavascriptInterface
+        public void setScan(boolean audio, boolean ignored) {
+            getSharedPreferences("elohim", MODE_PRIVATE).edit()
+                    .putBoolean("scanAudio", audio)
+                    .apply();
+        }
+
+        @JavascriptInterface
+        public void rescan() {
+            ui.post(() -> rescanAll());
+        }
+
+        @JavascriptInterface
+        public String audioFormats() {
+            return Formats.audioList();
+        }
+    }
+
+    /* ---------------- Activity results ---------------- */
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQ_TREE) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri tree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                SharedPreferences p = getSharedPreferences("elohim", MODE_PRIVATE);
+                Set<String> trees = new HashSet<>(p.getStringSet("trees", new HashSet<String>()));
+                trees.add(tree.toString());
+                p.edit().putStringSet("trees", trees).apply();
+                rescanAll();
+            }
+        } else if (requestCode == REQ_FILES) {
+            if (chooserCallback != null) {
+                chooserCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                chooserCallback = null;
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MEDIA) rescanAll();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Keep the music going: send the app to the background instead of closing it.
+        moveTaskToBack(true);
+    }
+
+    /* ---------------- Folder scanning ---------------- */
+
+    private void rescanAll() {
+        final SharedPreferences prefs = getSharedPreferences("elohim", MODE_PRIVATE);
+        final boolean scanAudio = prefs.getBoolean("scanAudio", true);
+        final Set<String> trees = new HashSet<>(prefs.getStringSet("trees", new HashSet<String>()));
+        new Thread(() -> {
+            JSONArray out = new JSONArray();
+            if (hasMediaPermission() && scanAudio) {
+                scanStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "Library", out);
+            }
+            for (String s : trees) {
+                try {
+                    Uri tree = Uri.parse(s);
+                    String rootId = DocumentsContract.getTreeDocumentId(tree);
+                    String rootName = displayName(DocumentsContract.buildDocumentUriUsingTree(tree, rootId));
+                    walk(tree, rootId, rootName == null ? "Music" : rootName, out, 0);
+                } catch (Exception ignored) { }
+            }
+            final String json = org.json.JSONObject.quote(out.toString());
+            ui.post(() -> {
+                if (web != null) {
+                    web.evaluateJavascript("window.onNativeLibrary && window.onNativeLibrary(" + json + ")", null);
+                }
+            });
+        }).start();
+    }
+
+    private void askMediaPermission() {
+        if (hasMediaPermission()) return;
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[]{Manifest.permission.READ_MEDIA_AUDIO}, REQ_MEDIA);
+        } else {
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQ_MEDIA);
+        }
+    }
+
+    private boolean hasMediaPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void scanStore(Uri collection, String root, JSONArray out) {
+        boolean modern = Build.VERSION.SDK_INT >= 29;
+        String[] proj = modern
+                ? new String[]{
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.RELATIVE_PATH}
+                : new String[]{
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE};
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(collection, proj, null, null, MediaStore.MediaColumns.DATE_MODIFIED + " DESC");
+            if (c == null) return;
+            int n = 0;
+            while (c.moveToNext() && n < SCAN_CAP) {
+                long id = c.getLong(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                if (name == null || !Formats.isAudio(name, mime)) continue;
+                String rel = modern ? c.getString(3) : "";
+                if (rel == null) rel = "";
+                Uri doc = android.content.ContentUris.withAppendedId(collection, id);
+                JSONObject o = new JSONObject();
+                o.put("path", root + "/" + rel + name);
+                o.put("name", name);
+                o.put("kind", "audio");
+                o.put("i", indexFor(doc, mime, name));
+                out.put(o);
+                n++;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    private String displayName(Uri doc) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(doc,
+                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    private void walk(Uri tree, String docId, String relPath, JSONArray out, int depth) {
+        if (depth > 15) return;
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+        List<String[]> dirs = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(children, new String[]{
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
+            if (c == null) return;
+            while (c.moveToNext()) {
+                String id = c.getString(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                if (name == null) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    dirs.add(new String[]{id, name});
+                } else if (Formats.isAudio(name, mime)) {
+                    Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    JSONObject o = new JSONObject();
+                    o.put("path", relPath + "/" + name);
+                    o.put("name", name);
+                    o.put("kind", "audio");
+                    o.put("i", indexFor(doc, mime, name));
+                    out.put(o);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        for (String[] d : dirs) walk(tree, d[0], relPath + "/" + d[1], out, depth + 1);
+    }
+
+    private int indexFor(Uri doc, String mime, String name) {
+        synchronized (files) {
+            String key = doc.toString();
+            Integer existing = indexByDoc.get(key);
+            if (existing != null) return existing;
+            files.add(doc);
+            boolean generic = mime == null || mime.equals("application/octet-stream");
+            mimes.add(generic ? "audio/mpeg" : mime);
+            int i = files.size() - 1;
+            indexByDoc.put(key, i);
+            return i;
+        }
+    }
+
+    /* ---------------- Serving app assets and audio ---------------- */
+
+    private WebResourceResponse serve(WebResourceRequest req) {
+        Uri u = req.getUrl();
+        if (!HOST.equals(u.getHost())) return null;   // let real network requests (fonts) through
+        String p = u.getPath();
+        if (p == null || p.equals("/")) p = "/index.html";
+        try {
+            if (p.startsWith("/saf/")) {
+                return serveAudio(req, Integer.parseInt(p.substring(5)));
+            }
+            String name = p.substring(1);
+            InputStream in = getAssets().open("www/" + name);
+            return new WebResourceResponse(mimeFor(name), "utf-8", in);
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                    new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private WebResourceResponse serveAudio(WebResourceRequest req, int idx) throws IOException {
+        Uri uri;
+        String mime;
+        synchronized (files) {
+            uri = files.get(idx);
+            mime = mimes.get(idx);
+        }
+        AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r");
+        if (afd == null) throw new IOException("cannot open");
+        long total = afd.getLength();
+        FileInputStream fis = afd.createInputStream();
+
+        Map<String, String> h = new HashMap<>();
+        h.put("Accept-Ranges", "bytes");
+        h.put("Access-Control-Allow-Origin", "*");
+
+        String range = req.getRequestHeaders().get("Range");
+        if (range == null) range = req.getRequestHeaders().get("range");
+
+        if (range != null && range.startsWith("bytes=") && total > 0) {
+            long start;
+            long end;
+            String[] pr = range.substring(6).split("-", 2);
+            String a = pr[0].trim();
+            String b = pr.length > 1 ? pr[1].trim() : "";
+            if (a.isEmpty()) {                       // suffix range: last N bytes
+                long n = b.isEmpty() ? total : Long.parseLong(b);
+                start = Math.max(0, total - n);
+                end = total - 1;
+            } else {
+                start = Long.parseLong(a);
+                end = b.isEmpty() ? total - 1 : Long.parseLong(b);
+            }
+            if (end >= total) end = total - 1;
+            if (start > end) {
+                fis.close();
+                h.put("Content-Range", "bytes */" + total);
+                return new WebResourceResponse(mime, null, 416, "Range Not Satisfiable", h,
+                        new ByteArrayInputStream(new byte[0]));
+            }
+            fis.getChannel().position(afd.getStartOffset() + start);
+            long len = end - start + 1;
+            h.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+            h.put("Content-Length", String.valueOf(len));
+            return new WebResourceResponse(mime, null, 206, "Partial Content", h, new Bounded(fis, len));
+        }
+
+        if (total > 0) h.put("Content-Length", String.valueOf(total));
+        return new WebResourceResponse(mime, null, 200, "OK", h, fis);
+    }
+
+    /** Stops reading after a fixed number of bytes (for 206 responses). */
+    private static class Bounded extends FilterInputStream {
+        private long left;
+
+        Bounded(InputStream in, long len) {
+            super(in);
+            left = len;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (left <= 0) return -1;
+            int b = super.read();
+            if (b >= 0) left--;
+            return b;
+        }
+
+        @Override
+        public int read(byte[] buf, int off, int len) throws IOException {
+            if (left <= 0) return -1;
+            int n = super.read(buf, off, (int) Math.min(len, left));
+            if (n > 0) left -= n;
+            return n;
+        }
+    }
+
+    private static String mimeFor(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.endsWith(".html")) return "text/html";
+        if (n.endsWith(".js")) return "application/javascript";
+        if (n.endsWith(".css")) return "text/css";
+        if (n.endsWith(".json") || n.endsWith(".webmanifest")) return "application/json";
+        if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".woff2")) return "font/woff2";
+        return "application/octet-stream";
+    }
+}

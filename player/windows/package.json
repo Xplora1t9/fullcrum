@@ -1,0 +1,50 @@
+{
+  "name": "elohim777-player",
+  "productName": "Elohim 777 Player",
+  "version": "1.0.0",
+  "description": "Elohim 777 Player for Windows",
+  "main": "electron/main.js",
+  "author": "Elohim 777",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.elohim777.player.pc",
+    "productName": "Elohim 777 Player",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Elohim 777 Player",
+      "artifactName": "Elohim777-Player-Setup.${ext}"
+    }
+  }
+}
