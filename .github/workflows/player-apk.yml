@@ -48,6 +48,10 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-android
-          name: Elohim 777 Player for Android
+          tag_name: player-android-1.8
+          name: Elohim 777 Player 1.8 for Android
+          body: |
+            Version 1.8. Three-line Options button in the top left.
+            The Yamaha CT-80S desk mixer lives inside Options: gain, EQ, FX, pan, faders and the main meter.
+            On a phone, swipe the strips. Start mixer once so the suns follow the music. Leave it off if songs stop when the screen sleeps.
           files: elohim777-player.apk

@@ -24,8 +24,8 @@ jobs:
       matrix:
         include:
           - dir: player/windows
-            tag: player-windows
-            title: Elohim 777 Player for Windows 8 and 10
+            tag: player-windows-1.8
+            title: Elohim 777 Player 1.8 for Windows
           - dir: gallery/windows
             tag: gallery-windows
             title: Elohim 777 Gallery for Windows 8 and 10

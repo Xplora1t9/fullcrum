@@ -1,7 +1,7 @@
 {
   "name": "elohim777-player",
   "productName": "Elohim 777 Player",
-  "version": "1.0.0",
+  "version": "1.8.0",
   "description": "Elohim 777 Player for Windows",
   "main": "electron/main.js",
   "author": "Elohim 777",
