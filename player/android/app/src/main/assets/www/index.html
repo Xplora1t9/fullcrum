@@ -563,6 +563,12 @@
       <div class="codec" id="audioCodecs"></div>
     </section>
     <section class="set-block">
+      <h2>Offline lyrics</h2>
+      <p class="set-note">Save lyrics and a short artist note for every song in the library. The first pass needs a network. After that, Analyze and Lyrics open with no connection. Nothing is invented. Songs already saved are skipped, so you can stop and continue later. Leave the player open until it finishes.</p>
+      <p class="set-note" id="infoStatus">Nothing saved yet</p>
+      <div class="set-row"><span>Whole library</span><button class="load-btn ghost" id="preloadInfo" type="button">Save for offline</button></div>
+    </section>
+    <section class="set-block">
       <h2>Lock screen and notification</h2>
       <p class="set-note">While a song is loaded, Android shows play, pause, previous and next on the lock screen and in the notification shade. Seeking on the lock screen moves through the track.</p>
     </section>
@@ -1204,6 +1210,10 @@
     albumBtn.textContent = (t.artist ? t.artist + ' · ' : '') + album;
     albumBtn.onclick = () => openFolder(t.dir);
     $('#lyricPeek').hidden = true;
+    try{
+      const savedInfo = trackInfo[infoKey(t)];
+      $('#lyricToggle').textContent = savedInfo && savedInfo.lyrics ? 'Lyrics saved' : 'Lyrics';
+    }catch(e){}
     if(NATIVE && t.saf != null && window.Android && window.Android.playUri){
       window._native = true;
       try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch(err){}
@@ -1995,8 +2005,8 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
   $('#saveLists').addEventListener('click', () => {
-    downloadText('elohim777-playlists.json', JSON.stringify({playlists, stats}, null, 2));
-    toast('Backup saved. Put that file in Drive.');
+    downloadText('elohim777-playlists.json', JSON.stringify({playlists, stats, trackinfo: trackInfo}));
+    toast('Backup saved, including offline lyrics. Put that file in Drive.');
   });
   $('#restoreLists').addEventListener('click', () => $('#backupInput').click());
   $('#backupInput').addEventListener('change', () => {
@@ -2009,6 +2019,10 @@
         const data = JSON.parse(String(reader.result || '{}'));
         if(Array.isArray(data.playlists)) playlists = data.playlists;
         if(data.stats && typeof data.stats === 'object') stats = data.stats;
+        if(data.trackinfo && typeof data.trackinfo === 'object'){
+          Object.keys(data.trackinfo).forEach(key => { trackInfo[key] = data.trackinfo[key]; });
+          Promise.all(Object.keys(data.trackinfo).map(key => saveTrackInfo(key, data.trackinfo[key]))).then(updateInfoStatus).catch(() => {});
+        }
         try{ localStorage.setItem('elohim777_stats', JSON.stringify(stats)); }catch(e){}
         savePL();
         renderLists();
@@ -2102,22 +2116,268 @@
       return url ? url.replace('100x100bb', '1000x1000bb') : '';
     }catch(e){ return ''; }
   }
-  async function netText(url){
+  function sleep(ms){ return new Promise(resolve => setTimeout(resolve, ms)); }
+  let netSeq = 0;
+  const pendingNet = {};
+  window.__netDone = function(id, text){
+    const done = pendingNet[id];
+    if(done){ delete pendingNet[id]; done(text || ''); }
+  };
+  function netText(url){
+    return new Promise((resolve, reject) => {
+      if(window.Android && Android.netAsync){
+        const id = String(++netSeq);
+        const timer = setTimeout(() => { delete pendingNet[id]; reject(new Error('net')); }, 20000);
+        pendingNet[id] = (text) => {
+          clearTimeout(timer);
+          if(text) resolve(text); else reject(new Error('net'));
+        };
+        try{ Android.netAsync(id, url); }catch(e){ clearTimeout(timer); delete pendingNet[id]; reject(e); }
+        return;
+      }
+      (async () => {
+        try{
+          if(window.Android && Android.net){
+            const text = Android.net(url);
+            if(text){ resolve(text); return; }
+          }
+        }catch(e){}
+        try{
+          if(window.desktop && desktop.net){
+            const text = await desktop.net(url);
+            if(text){ resolve(text); return; }
+          }
+        }catch(e){}
+        try{
+          const res = await fetch(url);
+          if(!res.ok) throw new Error('net');
+          resolve(await res.text());
+        }catch(e){ reject(e); }
+      })();
+    });
+  }
+  function infoKey(track){
+    const artist = String((track && track.artist) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const title = String(prettyTitle((track && (track.title || track.name)) || '')).trim().toLowerCase().replace(/\s+/g, ' ');
+    if(!title) return '';
+    return artist + '|' + title;
+  }
+  let trackInfo = {};
+  let infoDbPromise = null;
+  function openInfoDb(){
+    if(infoDbPromise) return infoDbPromise;
+    infoDbPromise = new Promise((resolve, reject) => {
+      if(!window.indexedDB){ reject(new Error('no idb')); return; }
+      const req = indexedDB.open('elohim777-info', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if(!db.objectStoreNames.contains('tracks')) db.createObjectStore('tracks');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }).catch(err => { infoDbPromise = null; throw err; });
+    return infoDbPromise;
+  }
+  function savedSongCount(){
+    let n = 0, lyrics = 0;
+    Object.keys(trackInfo).forEach(key => {
+      if(key.charAt(0) === '@') return;
+      const row = trackInfo[key];
+      if(row && row.checked){ n++; if(row.lyrics) lyrics++; }
+    });
+    return {n, lyrics};
+  }
+  function updateInfoStatus(){
+    const el = $('#infoStatus');
+    if(!el || (infoScan && infoScan.running)) return;
+    const saved = savedSongCount();
+    el.textContent = saved.n ? saved.lyrics + ' with lyrics · ' + saved.n + ' songs checked' : 'Nothing saved yet';
+  }
+  async function loadTrackInfo(){
     try{
-      if(window.Android && Android.net){
-        const text = Android.net(url);
-        if(text) return text;
+      const db = await openInfoDb();
+      trackInfo = await new Promise((resolve, reject) => {
+        const out = {};
+        const req = db.transaction('tracks', 'readonly').objectStore('tracks').openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if(!cursor){ resolve(out); return; }
+          out[cursor.key] = cursor.value;
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }catch(e){
+      try{ trackInfo = JSON.parse(localStorage.getItem('elohim777_trackinfo') || '{}') || {}; }catch(err){ trackInfo = {}; }
+    }
+    updateInfoStatus();
+  }
+  async function saveTrackInfo(key, value){
+    trackInfo[key] = value;
+    try{
+      const db = await openInfoDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('tracks', 'readwrite');
+        tx.objectStore('tracks').put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }catch(e){
+      try{ localStorage.setItem('elohim777_trackinfo', JSON.stringify(trackInfo)); }catch(err){}
+    }
+  }
+  async function artistNote(artist){
+    const name = String(artist || '').trim();
+    const key = '@artist:' + name.toLowerCase().replace(/\s+/g, ' ');
+    if(!name) return '';
+    const saved = trackInfo[key];
+    if(saved && saved.checked) return saved.bio || '';
+    let bio = '';
+    let reached = false;
+    try{
+      const search = JSON.parse(await netText('https://en.wikipedia.org/w/api.php?action=opensearch&search=' + encodeURIComponent(name) + '&limit=1&namespace=0&format=json&origin=*'));
+      reached = true;
+      const page = search && search[1] && search[1][0];
+      if(page){
+        const wiki = JSON.parse(await netText('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(page)));
+        if(wiki.extract && wiki.type !== 'disambiguation') bio = wiki.extract;
       }
     }catch(e){}
+    if(!bio){
+      try{
+        await sleep(1100);
+        const mb = JSON.parse(await netText('https://musicbrainz.org/ws/2/artist/?query=' + encodeURIComponent(name) + '&fmt=json&limit=1'));
+        reached = true;
+        const hit = mb.artists && mb.artists[0];
+        if(hit) bio = hit.name + (hit.disambiguation ? ' — ' + hit.disambiguation : '') + (hit.country ? '. ' + hit.country + '.' : '.');
+      }catch(e){}
+    }
+    if(reached) await saveTrackInfo(key, {checked:true, bio, at:Date.now(), kind:'artist'});
+    return bio;
+  }
+  async function lookupTrack(track){
+    const title = prettyTitle(track.title || track.name || '');
+    const artist = track.artist || '';
+    let lyrics = '';
+    let songs = [];
+    let album = '';
+    let year = '';
+    let reached = false;
     try{
-      if(window.desktop && desktop.net){
-        const text = await desktop.net(url);
-        if(text) return text;
-      }
+      const url = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
+      const rows = JSON.parse(await netText(url));
+      reached = true;
+      const hit = (rows || []).find(row => row && row.plainLyrics) || null;
+      if(hit && hit.plainLyrics) lyrics = hit.plainLyrics;
+      if(hit && hit.albumName) album = hit.albumName;
     }catch(e){}
-    const res = await fetch(url);
-    if(!res.ok) throw new Error('net');
-    return res.text();
+    if(!lyrics && artist){
+      try{
+        const row = JSON.parse(await netText('https://api.lyrics.ovh/v1/' + encodeURIComponent(artist) + '/' + encodeURIComponent(title)));
+        reached = true;
+        if(row && row.lyrics) lyrics = String(row.lyrics).trim();
+      }catch(e){}
+    }
+    try{
+      const q = encodeURIComponent((artist ? artist + ' ' : '') + title);
+      const data = JSON.parse(await netText('https://itunes.apple.com/search?term=' + q + '&entity=song&limit=4'));
+      reached = true;
+      songs = (data.results || []).slice(0, 4).map(row => ({
+        title: row.trackName,
+        artist: row.artistName,
+        album: row.collectionName,
+        year: String(row.releaseDate || '').slice(0, 4),
+        url: row.trackViewUrl
+      }));
+      if(!album && songs[0] && songs[0].album) album = songs[0].album;
+      if(!year && songs[0] && songs[0].year) year = songs[0].year;
+    }catch(e){}
+    const bio = artist ? await artistNote(artist) : '';
+    if(!reached && !lyrics && !bio) throw new Error('offline');
+    return {checked:true, lyrics, bio, songs, album, year, at:Date.now()};
+  }
+  function paintAnalyze(row, fromDevice){
+    const lyrics = row.lyrics || 'No verified lyrics were found for this recording.';
+    const bio = row.bio || 'No verified biography was found. The title and artist on the file were not matched to a public page.';
+    const extra = [row.album, row.year].filter(Boolean).join(' · ');
+    const list = (row.songs || []).map(song => {
+      const href = song.url ? ' href="' + escHtml(song.url) + '" target="_blank" rel="noopener"' : '';
+      return '<a class="app-link"' + href + '>' + escHtml(song.title || '') + ' — ' + escHtml(song.artist || '') + (song.album ? ' · ' + escHtml(song.album) : '') + '</a>';
+    }).join('');
+    const note = fromDevice
+      ? 'Saved on this device. No network needed.'
+      : 'Sources checked: Wikipedia, MusicBrainz, LRCLIB, and the iTunes catalog. Nothing here is written by the player.';
+    $('#analyzeBody').innerHTML = '<p>' + escHtml(bio) + '</p>' + (extra ? '<p class="set-note">' + escHtml(extra) + '</p>' : '') + '<p class="set-note">' + note + '</p><h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Lyrics</h3><pre style="white-space:pre-wrap;font:15px/1.5 \'Space Grotesk\',sans-serif">' + escHtml(lyrics) + '</pre>' + (list ? '<h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Songs found</h3>' + list : '');
+    $('#lyricFull').textContent = lyrics;
+  }
+  let infoScan = null;
+  function tracksToSave(){
+    const seen = new Set();
+    const out = [];
+    lib.forEach(track => {
+      const key = infoKey(track);
+      if(!key || seen.has(key)) return;
+      seen.add(key);
+      out.push({track, key});
+    });
+    return out;
+  }
+  async function preloadLibrary(){
+    const btn = $('#preloadInfo');
+    if(infoScan && infoScan.running){
+      infoScan.stop = true;
+      if(btn) btn.textContent = 'Stopping…';
+      return;
+    }
+    const all = tracksToSave();
+    if(!all.length){ toast('Read the library first'); return; }
+    const pending = all.filter(row => !(trackInfo[row.key] && trackInfo[row.key].checked));
+    if(!pending.length){ toast('Every song already has saved info'); updateInfoStatus(); return; }
+    infoScan = {running:true, stop:false};
+    if(btn) btn.textContent = 'Stop';
+    let lyrics = all.filter(row => trackInfo[row.key] && trackInfo[row.key].lyrics).length;
+    let done = all.length - pending.length;
+    const status = $('#infoStatus');
+    for(let i = 0; i < pending.length; i++){
+      if(infoScan.stop) break;
+      const row = pending[i];
+      if(status) status.textContent = 'Saving ' + (done + 1) + ' of ' + all.length;
+      try{
+        const info = await lookupTrack(row.track);
+        await saveTrackInfo(row.key, info);
+        if(info.lyrics) lyrics++;
+      }catch(e){}
+      done++;
+      if(status) status.textContent = 'Saving ' + done + ' of ' + all.length + ' · ' + lyrics + ' with lyrics';
+      if(infoScan && !infoScan.stop && i < pending.length - 1) await sleep(700);
+    }
+    const stopped = !!(infoScan && infoScan.stop);
+    infoScan = null;
+    if(btn) btn.textContent = 'Save for offline';
+    updateInfoStatus();
+    toast(stopped ? 'Paused. Tap again to continue.' : 'Saved on this device. Analyze works offline.');
+  }
+  async function openAnalyze(){
+    const t = currentTrack();
+    if(!t){ toast('Play a track first'); return; }
+    $('#pageAnalyze').classList.add('on');
+    const key = infoKey(t);
+    const cached = key && trackInfo[key];
+    if(cached && cached.checked){
+      paintAnalyze(cached, true);
+      $('#lyricToggle').textContent = cached.lyrics ? 'Lyrics saved' : 'Lyrics';
+      return;
+    }
+    $('#analyzeBody').textContent = 'Searching for this song…';
+    try{
+      const row = await lookupTrack(t);
+      if(key) await saveTrackInfo(key, row);
+      updateInfoStatus();
+      paintAnalyze(row, false);
+      $('#lyricToggle').textContent = row.lyrics ? 'Lyrics saved' : 'Lyrics';
+    }catch(e){
+      $('#analyzeBody').textContent = 'Could not reach the catalogs, and nothing is saved for this song yet.';
+    }
   }
   function currentTrack(){ return byId.get(currentId()) || null; }
   function escHtml(s){
@@ -2127,6 +2387,10 @@
   }
   async function openLyrics(){ openAnalyze(); }
   $('#lyricToggle').addEventListener('click', () => { openAnalyze(); });
+  const infoReady = loadTrackInfo();
+  $('#preloadInfo').addEventListener('click', () => {
+    infoReady.then(() => preloadLibrary()).catch(() => toast('Could not save lyrics'));
+  });
   $('#closeLyrics').addEventListener('click', () => $('#pageLyrics').classList.remove('on'));
   function instrumentsFor(track){
     const text = ((track.title || '') + ' ' + (track.artist || '')).toLowerCase();
@@ -2138,60 +2402,6 @@
       if(found.indexOf(name) < 0) found.push(name);
     }
     return found.slice(0, 4);
-  }
-  async function openAnalyze(){
-    const t = currentTrack();
-    if(!t){ toast('Play a track first'); return; }
-    $('#pageAnalyze').classList.add('on');
-    const title = t.title || '';
-    const artist = t.artist || '';
-    $('#analyzeBody').textContent = 'Searching for this song…';
-    let bio = '';
-    let lyrics = '';
-    let songs = [];
-    try{
-      const wikiName = artist || title;
-      const search = JSON.parse(await netText('https://en.wikipedia.org/w/api.php?action=opensearch&search=' + encodeURIComponent(wikiName) + '&limit=1&namespace=0&format=json&origin=*'));
-      const page = search && search[1] && search[1][0];
-      if(page){
-        const wiki = await netText('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(page));
-        const data = JSON.parse(wiki);
-        if(data.extract && data.type !== 'disambiguation') bio = data.extract;
-      }
-    }catch(e){}
-    try{
-      const url = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
-      const rows = JSON.parse(await netText(url));
-      const hit = (rows || []).find(function(row){ return row.plainLyrics; }) || (rows || [])[0];
-      if(hit && hit.plainLyrics) lyrics = hit.plainLyrics;
-    }catch(e){}
-    try{
-      const q = encodeURIComponent((artist ? artist + ' ' : '') + title);
-      const data = JSON.parse(await netText('https://itunes.apple.com/search?term=' + q + '&entity=song&limit=6'));
-      songs = (data.results || []).map(function(row){
-        return {title: row.trackName, artist: row.artistName, album: row.collectionName, url: row.trackViewUrl};
-      });
-    }catch(e){}
-    if(!lyrics && artist){
-      try{
-        const row = JSON.parse(await netText('https://api.lyrics.ovh/v1/' + encodeURIComponent(artist) + '/' + encodeURIComponent(title)));
-        if(row && row.lyrics) lyrics = row.lyrics;
-      }catch(e){}
-    }
-    if(!bio && artist){
-      try{
-        const mb = JSON.parse(await netText('https://musicbrainz.org/ws/2/artist/?query=' + encodeURIComponent(artist) + '&fmt=json&limit=1'));
-        const hit = mb.artists && mb.artists[0];
-        if(hit) bio = hit.name + (hit.disambiguation ? ' — ' + hit.disambiguation : '') + (hit.country ? '. ' + hit.country + '.' : '.');
-      }catch(e){}
-    }
-    if(!lyrics) lyrics = 'No verified lyrics were found for this recording.';
-    if(!bio) bio = 'No verified biography was found. The title and artist on the file were not matched to a public page.';
-    const list = songs.map(function(song){
-      return '<a class="app-link" href="' + escHtml(song.url) + '" target="_blank" rel="noopener">' + escHtml(song.title) + ' — ' + escHtml(song.artist) + (song.album ? ' · ' + escHtml(song.album) : '') + '</a>';
-    }).join('');
-    $('#analyzeBody').innerHTML = '<p>' + escHtml(bio) + '</p><p class="set-note">Sources checked: Wikipedia, MusicBrainz, LRCLIB, and the iTunes catalog. Nothing here is written by the player.</p><h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Lyrics</h3><pre style="white-space:pre-wrap;font:15px/1.5 \'Space Grotesk\',sans-serif">' + escHtml(lyrics) + '</pre>' + (list ? '<h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Songs found</h3>' + list : '');
-    $('#lyricFull').textContent = lyrics;
   }
   $('#openAnalyze').addEventListener('click', openAnalyze);
   $('#closeAnalyze').addEventListener('click', () => $('#pageAnalyze').classList.remove('on'));

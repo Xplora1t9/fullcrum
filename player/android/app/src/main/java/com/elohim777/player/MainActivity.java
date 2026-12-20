@@ -288,6 +288,19 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void netAsync(final String id, final String url) {
+            new Thread(() -> {
+                final String body = net(url);
+                ui.post(() -> {
+                    if (web == null) return;
+                    web.evaluateJavascript(
+                            "window.__netDone&&window.__netDone(" + JSONObject.quote(id) + "," + JSONObject.quote(body == null ? "" : body) + ")",
+                            null);
+                });
+            }).start();
+        }
+
+        @JavascriptInterface
         public void rescan() {
             ui.post(() -> {
                 readRequested = true;
