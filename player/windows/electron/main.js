@@ -1,6 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol, net, globalShortcut, nativeImage } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const http = require("http");
+const os = require("os");
 const { pathToFileURL } = require("url");
 
 const AUDIO = new Set(
@@ -84,6 +86,8 @@ function emptyState() {
     speed: 1,
     shuffle: false,
     repeat: 0,
+    cachedItems: [],
+    stats: { counts: {}, recent: [] },
   };
 }
 
@@ -122,16 +126,94 @@ function collectLibrary(state) {
 function libraryPayload() {
   const state = readState();
   return {
-    items: collectLibrary(state),
+    items: Array.isArray(state.cachedItems) ? state.cachedItems : [],
     playlists: state.playlists,
     queue: state.queue,
     qpos: state.qpos,
-    time: state.time,
+    time: 0,
     volume: state.volume,
     speed: state.speed,
     shuffle: state.shuffle,
     repeat: state.repeat,
+    stats: state.stats || { counts: {}, recent: [] },
   };
+}
+
+function rememberItems(state, items, replace) {
+  if (replace) {
+    state.cachedItems = items.slice(0, SCAN_CAP);
+    return;
+  }
+  const cached = Array.isArray(state.cachedItems) ? state.cachedItems : [];
+  const seen = new Set(cached.map((row) => row.abs || row.url));
+  for (const row of items) {
+    const key = row.abs || row.url;
+    if (!key || seen.has(key)) continue;
+    cached.push(row);
+    seen.add(key);
+  }
+  state.cachedItems = cached.slice(0, SCAN_CAP);
+}
+
+function lanUrls() {
+  const urls = [];
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const entry of list || []) {
+      const v4 = entry.family === "IPv4" || entry.family === 4;
+      if (v4 && !entry.internal) urls.push("http://" + entry.address + ":7771/");
+    }
+  }
+  if (!urls.length) urls.push("http://127.0.0.1:7771/");
+  return urls;
+}
+
+const REMOTE_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elohim remote</title>
+<style>
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#070d18;color:#e8e2d4;font:16px/1.45 system-ui,sans-serif}
+main{width:min(440px,100%);padding:32px 24px;display:grid;gap:16px}
+h1{margin:0;font-family:Georgia,serif;font-weight:500;font-size:36px}
+p{margin:0;color:#a39b8c}
+button{height:64px;border-radius:16px;border:0;background:#e8a33d;color:#070d18;font:inherit;font-weight:650}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ghost{background:#102033;color:#e8e2d4;border:1px solid rgba(232,163,61,.45)}
+</style>
+<main>
+<h1>Elohim remote</h1>
+<p>Same Wi-Fi as the computer. These buttons only play, pause, and skip.</p>
+<button id="toggle">Play / pause</button>
+<div class="row"><button class="ghost" id="prev">Previous</button><button class="ghost" id="next">Next</button></div>
+</main>
+<script>
+function send(c){fetch("/cmd?c="+encodeURIComponent(c)).catch(function(){})}
+document.getElementById("toggle").onclick=function(){send("toggle")}
+document.getElementById("prev").onclick=function(){send("prev")}
+document.getElementById("next").onclick=function(){send("next")}
+</script>`;
+
+function startRemote(send) {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET" });
+      res.end();
+      return;
+    }
+    if (url.pathname === "/cmd") {
+      const cmd = url.searchParams.get("c") || "";
+      if (cmd === "play" || cmd === "pause" || cmd === "toggle" || cmd === "next" || cmd === "prev") send(cmd);
+      res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+      res.end("ok");
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(REMOTE_PAGE);
+  });
+  server.on("error", () => {});
+  server.listen(7771, "0.0.0.0");
 }
 function createWindow() {
   const win = new BrowserWindow({
@@ -162,7 +244,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("net-json", async (_event, url) => {
-  if (typeof url !== "string" || !/^https:\/\/(lrclib\.net|itunes\.apple\.com|en\.wikipedia\.org)\//.test(url)) return "";
+  if (typeof url !== "string" || !/^https:\/\/(lrclib\.net|itunes\.apple\.com|en\.wikipedia\.org|musicbrainz\.org|api\.lyrics\.ovh)\//.test(url)) return "";
   try {
     const res = await net.fetch(url, { headers: { "user-agent": "Elohim777Player/1.6" } });
     return await res.text();
@@ -180,9 +262,10 @@ ipcMain.handle("pick-folder", async () => {
     const dir = res.filePaths[0];
     const state = readState();
     remember(state.folders, dir);
-    writeState(state);
     const out = [];
     scanDir(dir, path.basename(dir) || "Music", out, 0);
+    rememberItems(state, out, false);
+    writeState(state);
     return out;
   });
 
@@ -201,11 +284,25 @@ ipcMain.handle("pick-folder", async () => {
     const chosen = res.filePaths.filter((file) => kindOf(file));
     const state = readState();
     chosen.forEach((file) => remember(state.files, file));
+    const added = chosen.map((file) => item(file, "Loose files/" + path.basename(file)));
+    rememberItems(state, added, false);
     writeState(state);
-    return chosen.map((file) => item(file, "Loose files/" + path.basename(file)));
+    return added;
   });
 
   ipcMain.handle("load-library", () => libraryPayload());
+
+  ipcMain.handle("rescan-library", () => {
+    const state = readState();
+    rememberItems(state, collectLibrary(state), true);
+    writeState(state);
+    return libraryPayload();
+  });
+
+  ipcMain.handle("remote-info", () => {
+    const urls = lanUrls();
+    return { url: urls[0], urls };
+  });
 
   ipcMain.handle("save-session", (_event, session) => {
     const state = readState();
@@ -218,6 +315,7 @@ ipcMain.handle("pick-folder", async () => {
       state.speed = Number.isFinite(session.speed) ? session.speed : state.speed;
       state.shuffle = !!session.shuffle;
       state.repeat = Number.isFinite(session.repeat) ? session.repeat : state.repeat;
+      if (session.stats && typeof session.stats === "object") state.stats = session.stats;
     }
     writeState(state);
     return true;
@@ -263,6 +361,7 @@ ipcMain.handle("pick-folder", async () => {
   });
   globalShortcut.register("MediaNextTrack", () => send("next"));
   globalShortcut.register("MediaPreviousTrack", () => send("prev"));
+  startRemote(send);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -414,10 +414,18 @@
     .settings-body{padding:8px 10px 28px;}
   }
   @media (prefers-reduced-motion:reduce){.mx *{transition:none!important}}
+  body.mode-library main, body.mode-now main{grid-template-columns:1fr;}
+  body.mode-library .stage{display:none;}
+  body.mode-now .sidebar{display:none;}
+  @media (max-width:820px){
+    body.mode-library .sidebar{order:0; height:auto; flex:1; min-height:calc(100dvh - 132px); border-top:none;}
+    body.mode-now .stage{display:flex;}
+    body.mode-now .sidebar{display:none;}
+  }
 
 </style>
 </head>
-<body>
+<body class="mode-library">
 
 <header>
   <button class="menu-btn" id="openSettings" type="button" aria-label="Options" title="Options">
@@ -441,6 +449,7 @@
     </button>
     <button class="load-btn ghost" id="pickFiles">+ Files</button>
     <button class="load-btn ghost" id="fullBtn">Full screen</button>
+    <button class="load-btn ghost" id="pageSwitch" type="button">Now playing</button>
     <button class="load-btn fs-exit" id="exitFs" type="button">Exit full screen</button>
     <input type="file" id="folderInput" webkitdirectory directory multiple>
     <input type="file" id="fileInput" accept="audio/*,.flac,.wav,.mp3,.ogg,.opus,.m4a,.aac,.wma,.aiff,.ape" multiple>
@@ -548,9 +557,9 @@
     </section>
     <section class="set-block">
       <h2>Music library</h2>
-      <p class="set-note">Folders you load are remembered on this computer and scanned again when the player opens. WAV, MP3, FLAC, OGG, M4A, AAC and Opus play in the twin suns player. Rescan checks those folders for new songs.</p>
-      <label class="set-row">Auto-scan audio<input type="checkbox" id="scanAudio" checked></label>
-      <div class="set-row"><span>Scan now</span><button class="load-btn ghost" id="rescanAudio">Rescan</button></div>
+      <p class="set-note">The library is read once, when you tap Read library. Opening the player again uses that memory. It does not walk the device every time you restart.</p>
+      <label class="set-row">Allow a fresh read<input type="checkbox" id="scanAudio"></label>
+      <div class="set-row"><span>Read once</span><button class="load-btn ghost" id="rescanAudio">Read library</button></div>
       <div class="codec" id="audioCodecs"></div>
     </section>
     <section class="set-block">
@@ -564,10 +573,23 @@
     </section>
     <section class="set-block">
       <h2>Playlist backup</h2>
-      <p class="set-note">Share writes a Windows Media playlist file. Put that file in Google Drive. This player can open the same file later.</p>
+      <p class="set-note">Save a backup file and put it in Google Drive. On the phone or the computer, tap Restore and pick that same file. Playlists and play counts come back. A .wpl file still works for one list.</p>
+      <div class="set-row"><span>All playlists</span><button class="load-btn ghost" id="saveLists" type="button">Save backup</button></div>
+      <div class="set-row"><span>Open a backup from Drive</span><button class="load-btn ghost" id="restoreLists" type="button">Restore</button></div>
+      <input type="file" id="backupInput" accept="application/json,.json">
       <div class="set-row"><span>Share the open list, or the queue</span><button class="load-btn ghost" id="sharePl" type="button">Share playlist</button></div>
       <div class="set-row"><span>Open a .wpl file</span><button class="load-btn ghost" id="importPl" type="button">Read playlist</button></div>
       <input type="file" id="wplInput" accept=".wpl,.xml,.m3u,text/xml,audio/x-ms-wpl">
+    </section>
+    <section class="set-block">
+      <h2>Phone and computer</h2>
+      <p class="set-note">On Windows the player opens a small page on your Wi-Fi. Open that address in the phone browser to play, pause, and skip. If headphones or Bluetooth unplug, playback pauses instead of cracking through the speaker.</p>
+      <p class="set-note" id="remoteNote">The address appears here on the computer app.</p>
+    </section>
+    <section class="set-block">
+      <h2>Spotify playlist</h2>
+      <p class="set-note">Paste a public playlist link to stream it. Spotify’s own audio cannot be saved for offline play. Songs you already have in the library still play with no network.</p>
+      <div class="set-row"><span>Playlist link</span><button class="load-btn ghost" id="openSpotify" type="button">Open link</button></div>
     </section>
     <section class="set-block">
       <h2>Elohim apps</h2>
@@ -1032,6 +1054,24 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
   }
+  function loadStats(){ try{ return JSON.parse(localStorage.getItem('elohim777_stats')) || {counts:{}, recent:[]}; }catch(e){ return {counts:{}, recent:[]}; } }
+  let stats = loadStats();
+  function notePlay(track){
+    if(!track) return;
+    const key = track.abs || track.path;
+    if(!key) return;
+    stats.counts[key] = (stats.counts[key] || 0) + 1;
+    stats.recent = [key].concat((stats.recent || []).filter(k => k !== key)).slice(0, 40);
+    try{ localStorage.setItem('elohim777_stats', JSON.stringify(stats)); }catch(e){}
+    savePL();
+  }
+  function tracksForKeys(keys){
+    return (keys || []).map(k => byAbs.get(k) || byPath.get(k)).filter(Boolean);
+  }
+  function autoTracks(kind){
+    if(kind === 'recent') return tracksForKeys(stats.recent);
+    return Object.keys(stats.counts || {}).sort((a, b) => (stats.counts[b] || 0) - (stats.counts[a] || 0)).map(k => byAbs.get(k) || byPath.get(k)).filter(Boolean);
+  }
   function loadPL(){ try{ return JSON.parse(localStorage.getItem('elohim777_playlists')) || []; }catch(e){ return []; } }
   function sessionPayload(){
     const ids = queue.map(id => byId.get(id)).filter(Boolean);
@@ -1039,14 +1079,15 @@
       playlists: playlists.map(p => ({name:p.name, items:p.items.slice()})),
       queue: ids.map(t => t.abs || t.path),
       qpos: qpos,
-      time: audio && isFinite(audio.currentTime) ? audio.currentTime : 0,
+      time: 0,
       volume: parseFloat($('#volume').value),
       speed: parseFloat($('#speed').value),
       shuffle: shuffleOn,
       shuffleOrder: shuffleOrder.map(id => { const t = byId.get(id); return t && (t.abs || t.path); }).filter(Boolean),
       shuffleAt: shuffleAt,
       theme: document.documentElement.dataset.theme || 'twin',
-      repeat: repeatMode
+      repeat: repeatMode,
+      stats: stats
     };
   }
   let saveTimer = 0;
@@ -1176,10 +1217,12 @@
       try{ navigator.mediaSession.metadata = new MediaMetadata({title:t.title, artist:t.artist || 'Elohim 777', album:t.dir[t.dir.length-1] || ''}); }catch(e){}
     }
     renderView(); updateBadge(); revealPlaying(); paintTime();
+    if(autoplay) notePlay(t);
   }
   function playTracks(tracks, start){
     if(!tracks.length) return;
     queue = tracks.map(t => t.id); qpos = start || 0;
+    showMode('now');
     loadCurrent(true);
     toast('Playing ' + plural(tracks.length, 'track'));
   }
@@ -1502,6 +1545,24 @@
 
   function renderLists(){
     withScroll('lists', sc => {
+      if(openPl === 'recent' || openPl === 'most'){
+        const tracks = autoTracks(openPl);
+        const bc = document.createElement('div'); bc.className = 'crumbs';
+        const back = document.createElement('button'); back.className = 'crumb'; back.textContent = 'Playlists';
+        back.addEventListener('click', () => { openPl = null; renderLists(); });
+        const sp = document.createElement('span'); sp.className = 'sep'; sp.textContent = '›';
+        const cur = document.createElement('button'); cur.className = 'crumb last'; cur.textContent = openPl === 'recent' ? 'Recently played' : 'Most played';
+        bc.append(back, sp, cur); sc.append(bc);
+        if(!tracks.length){ sc.append(emptyHint('Nothing counted yet. Play a song and it will land here.')); return; }
+        const ab = document.createElement('div'); ab.className = 'actionbar';
+        ab.append(abtn('Play all', ICON.play, () => playTracks(tracks, 0), 'primary'));
+        sc.append(ab);
+        tracks.forEach((t, i) => sc.append(mkRow({
+          title: prettyTitle(t.title), sub: (t.artist || 'Unknown') + ' · ' + ((stats.counts[t.abs || t.path] || 0) + ' plays'),
+          tap:() => playTracks(tracks, i)
+        })));
+        return;
+      }
       if(openPl === null || !playlists[openPl]){
         openPl = null;
         const ab = document.createElement('div'); ab.className = 'actionbar'; ab.style.paddingTop = '10px';
@@ -1513,9 +1574,16 @@
           });
         }, 'primary'));
         sc.append(ab);
-        if(!playlists.length){ sc.append(emptyHint('No playlists yet. Long-press a folder or song, then choose “Add to playlist”.')); return; }
         const h = document.createElement('div'); h.className = 'hint';
-        h.textContent = 'Playlists remember songs by their folder path. Reload the same folder in a new session and they reconnect.'; sc.append(h);
+        h.textContent = 'Playlists remember songs by their folder path. Recently played and Most played fill themselves from plays.'; sc.append(h);
+        [['recent','Recently played'],['most','Most played']].forEach(pair => {
+          const n = autoTracks(pair[0]).length;
+          sc.append(mkRow({
+            icon:ICON.list, folder:true, title:pair[1],
+            sub: n ? plural(n, 'track') : 'Waiting for plays',
+            tap:() => { openPl = pair[0]; renderLists(); scroller('lists').scrollTop = 0; }
+          }));
+        });
         playlists.forEach((p, i) => {
           const have = plTracks(p).length;
           sc.append(mkRow({
@@ -1827,7 +1895,7 @@
   }
   const scanAudio = $('#scanAudio');
   try{
-    if(localStorage.getItem('elohim-scan-audio') === '0') scanAudio.checked = false;
+    scanAudio.checked = localStorage.getItem('elohim-scan-audio') === '1';
   }catch(e){}
   function pushScan(){
     try{ localStorage.setItem('elohim-scan-audio', scanAudio.checked ? '1' : '0'); }catch(e){}
@@ -1837,17 +1905,12 @@
   }
   scanAudio.addEventListener('change', pushScan);
   function pushViewer(){}
-  function restoreQueue(keys, pos, time){
+  function restoreQueue(keys, pos){
     const tracks = (keys || []).map(k => byAbs.get(k) || byPath.get(k)).filter(Boolean);
     if(!tracks.length){ updateBadge(); renderView(); return; }
     queue = tracks.map(t => t.id);
     qpos = Math.min(Math.max(pos || 0, 0), queue.length - 1);
-    loadCurrent(true);
-    if(time){
-      audio.addEventListener('loadedmetadata', () => {
-        if(audio.duration) audio.currentTime = Math.min(time, audio.duration);
-      }, {once:true});
-    }
+    loadCurrent(false);
     updateBadge();
     if(pendingShuffle && pendingShuffle.shuffle && Array.isArray(pendingShuffle.shuffleOrder)){
       shuffleOrder = pendingShuffle.shuffleOrder.map(k => {
@@ -1870,6 +1933,10 @@
       $('#repeatBtn').classList.toggle('toggled', repeatMode !== 0);
       $('#repeatBtn').title = 'Repeat: ' + ['off','all','one'][repeatMode];
     }
+    if(state.stats && typeof state.stats === 'object'){
+      stats = state.stats;
+      try{ localStorage.setItem('elohim777_stats', JSON.stringify(stats)); }catch(e){}
+    }
   }
   async function bootDesktop(){
     if(!DESKTOP || !window.desktop.loadLibrary) return;
@@ -1877,30 +1944,92 @@
     try{ state = await window.desktop.loadLibrary(); }catch(e){ return; }
     applySession(state);
     ingest(state.items || []);
-    restoreQueue(state.queue, state.qpos, state.time);
+    restoreQueue(state.queue, state.qpos);
     if(lib.length) toast(plural(lib.length, 'track') + ' restored');
   }
   bootDesktop();
   function doRescan(){
     pushScan();
-    if(NATIVE && window.Android.rescan){ nativePicking = true; window.Android.rescan(); toast('Scanning…'); return; }
+    if(NATIVE && window.Android.rescan){ nativePicking = true; window.Android.rescan(); toast('Reading the library once…'); return; }
+    if(DESKTOP && window.desktop.rescanLibrary){
+      toast('Reading the library once…');
+      window.desktop.rescanLibrary().then(state => {
+        lib = []; byId.clear(); byPath.clear(); byAbs.clear(); nextId = 1;
+        ingest(state.items || []);
+        applySession(state);
+        toast(lib.length ? 'Library remembered · ' + plural(lib.length, 'track') : 'No audio found');
+        renderView();
+      }).catch(() => toast('Could not read the library'));
+      return;
+    }
     if(DESKTOP && window.desktop.loadLibrary){
-      toast('Scanning…');
+      toast('Reading the library once…');
       const keys = queue.map(id => { const t = byId.get(id); return t && (t.abs || t.path); }).filter(Boolean);
-      const pos = qpos, time = audio.currentTime || 0;
+      const pos = qpos;
       const flush = window.flushSession ? window.flushSession() : Promise.resolve();
       Promise.resolve(flush).then(() => window.desktop.loadLibrary()).then(state => {
         lib = []; byId.clear(); byPath.clear(); byAbs.clear(); nextId = 1;
         ingest(state.items || []);
         applySession(state);
-        restoreQueue(keys.length ? keys : state.queue, keys.length ? pos : state.qpos, keys.length ? time : state.time);
-        toast(lib.length ? 'Library updated · ' + plural(lib.length, 'track') : 'No audio found');
+        restoreQueue(keys.length ? keys : state.queue, keys.length ? pos : state.qpos);
+        toast(lib.length ? 'Library remembered · ' + plural(lib.length, 'track') : 'No audio found');
       }).catch(() => toast('Could not scan the library'));
       return;
     }
     toast('Load a folder to build the library');
   }
   $('#rescanAudio').addEventListener('click', doRescan);
+  function showMode(mode){
+    document.body.classList.toggle('mode-now', mode === 'now');
+    document.body.classList.toggle('mode-library', mode !== 'now');
+    const btn = $('#pageSwitch');
+    if(btn) btn.textContent = mode === 'now' ? 'Library' : 'Now playing';
+  }
+  $('#pageSwitch').addEventListener('click', () => showMode(document.body.classList.contains('mode-now') ? 'library' : 'now'));
+  showMode('library');
+  function downloadText(name, text, type){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type: type || 'application/json'}));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  $('#saveLists').addEventListener('click', () => {
+    downloadText('elohim777-playlists.json', JSON.stringify({playlists, stats}, null, 2));
+    toast('Backup saved. Put that file in Drive.');
+  });
+  $('#restoreLists').addEventListener('click', () => $('#backupInput').click());
+  $('#backupInput').addEventListener('change', () => {
+    const file = $('#backupInput').files && $('#backupInput').files[0];
+    $('#backupInput').value = '';
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const data = JSON.parse(String(reader.result || '{}'));
+        if(Array.isArray(data.playlists)) playlists = data.playlists;
+        if(data.stats && typeof data.stats === 'object') stats = data.stats;
+        try{ localStorage.setItem('elohim777_stats', JSON.stringify(stats)); }catch(e){}
+        savePL();
+        renderLists();
+        toast('Playlists restored');
+      }catch(e){ toast('That file is not a playlist backup'); }
+    };
+    reader.readAsText(file);
+  });
+  $('#openSpotify').addEventListener('click', () => {
+    const url = window.prompt('Paste a Spotify playlist link');
+    if(!url) return;
+    const id = (String(url).match(/playlist\/([A-Za-z0-9]+)/) || [])[1];
+    if(!id){ toast('That is not a Spotify playlist link'); return; }
+    window.open('https://open.spotify.com/embed/playlist/' + id, '_blank', 'noopener');
+    toast('Streaming opens in Spotify. Offline play uses your library.');
+  });
+  if(DESKTOP && window.desktop && window.desktop.remoteInfo){
+    window.desktop.remoteInfo().then(info => {
+      if(info && info.url) $('#remoteNote').textContent = 'On the phone, open ' + info.url;
+    }).catch(() => {});
+  }
   $('#openSettings').addEventListener('click', () => { fillCodecs(); $('#pageSettings').classList.add('on'); });
   $('#closeSettings').addEventListener('click', () => $('#pageSettings').classList.remove('on'));
   pushScan();
@@ -1993,29 +2122,11 @@
   function currentTrack(){ return byId.get(currentId()) || null; }
   function escHtml(s){
     return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
-      return {'&':'&','<':'<','>':'>','"':'"'}[c];
+      return {'&':'\u0026amp;','<':'\u0026lt;','>':'\u0026gt;','"':'\u0026quot;'}[c];
     });
   }
-  async function openLyrics(){
-    const t = currentTrack();
-    if(!t){ toast('Play a track first'); return; }
-    const text = generateLyrics(t);
-    $('#lyricHead').textContent = t.title;
-    $('#lyricSub').textContent = t.artist || 'Twin Suns';
-    $('#lyricFull').textContent = text;
-    $('#lyricBg').style.display = 'none';
-    $('#pageLyrics').classList.add('on');
-    const art = await albumArt(t);
-    if(art){ $('#lyricBg').src = art; $('#lyricBg').style.display = 'block'; }
-  }
-  $('#lyricToggle').addEventListener('click', () => {
-    const t = currentTrack();
-    if(!t){ toast('Play a track first'); return; }
-    const peek = $('#lyricPeek');
-    if(!peek.hidden){ openLyrics(); return; }
-    peek.hidden = false;
-    peek.textContent = generateLyrics(t).split('\n').slice(0, 7).join('\n') + '\n\nTap again for the full page.';
-  });
+  async function openLyrics(){ openAnalyze(); }
+  $('#lyricToggle').addEventListener('click', () => { openAnalyze(); });
   $('#closeLyrics').addEventListener('click', () => $('#pageLyrics').classList.remove('on'));
   function instrumentsFor(track){
     const text = ((track.title || '') + ' ' + (track.artist || '')).toLowerCase();
@@ -2039,9 +2150,14 @@
     let lyrics = '';
     let songs = [];
     try{
-      const wiki = await netText('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(artist || title));
-      const data = JSON.parse(wiki);
-      if(data.extract && data.type !== 'disambiguation') bio = data.extract;
+      const wikiName = artist || title;
+      const search = JSON.parse(await netText('https://en.wikipedia.org/w/api.php?action=opensearch&search=' + encodeURIComponent(wikiName) + '&limit=1&namespace=0&format=json&origin=*'));
+      const page = search && search[1] && search[1][0];
+      if(page){
+        const wiki = await netText('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(page));
+        const data = JSON.parse(wiki);
+        if(data.extract && data.type !== 'disambiguation') bio = data.extract;
+      }
     }catch(e){}
     try{
       const url = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
@@ -2056,12 +2172,25 @@
         return {title: row.trackName, artist: row.artistName, album: row.collectionName, url: row.trackViewUrl};
       });
     }catch(e){}
-    if(!lyrics) lyrics = generateLyrics(t);
-    if(!bio) bio = (artist || title) + ' — no short public biography was found.';
+    if(!lyrics && artist){
+      try{
+        const row = JSON.parse(await netText('https://api.lyrics.ovh/v1/' + encodeURIComponent(artist) + '/' + encodeURIComponent(title)));
+        if(row && row.lyrics) lyrics = row.lyrics;
+      }catch(e){}
+    }
+    if(!bio && artist){
+      try{
+        const mb = JSON.parse(await netText('https://musicbrainz.org/ws/2/artist/?query=' + encodeURIComponent(artist) + '&fmt=json&limit=1'));
+        const hit = mb.artists && mb.artists[0];
+        if(hit) bio = hit.name + (hit.disambiguation ? ' — ' + hit.disambiguation : '') + (hit.country ? '. ' + hit.country + '.' : '.');
+      }catch(e){}
+    }
+    if(!lyrics) lyrics = 'No verified lyrics were found for this recording.';
+    if(!bio) bio = 'No verified biography was found. The title and artist on the file were not matched to a public page.';
     const list = songs.map(function(song){
       return '<a class="app-link" href="' + escHtml(song.url) + '" target="_blank" rel="noopener">' + escHtml(song.title) + ' — ' + escHtml(song.artist) + (song.album ? ' · ' + escHtml(song.album) : '') + '</a>';
     }).join('');
-    $('#analyzeBody').innerHTML = '<p>' + escHtml(bio) + '</p><h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Lyrics</h3><pre style="white-space:pre-wrap;font:15px/1.5 \'Space Grotesk\',sans-serif">' + escHtml(lyrics) + '</pre>' + (list ? '<h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Songs found</h3>' + list : '');
+    $('#analyzeBody').innerHTML = '<p>' + escHtml(bio) + '</p><p class="set-note">Sources checked: Wikipedia, MusicBrainz, LRCLIB, and the iTunes catalog. Nothing here is written by the player.</p><h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Lyrics</h3><pre style="white-space:pre-wrap;font:15px/1.5 \'Space Grotesk\',sans-serif">' + escHtml(lyrics) + '</pre>' + (list ? '<h3 style="margin:14px 0 6px;font-family:Cinzel,serif">Songs found</h3>' + list : '');
     $('#lyricFull').textContent = lyrics;
   }
   $('#openAnalyze').addEventListener('click', openAnalyze);

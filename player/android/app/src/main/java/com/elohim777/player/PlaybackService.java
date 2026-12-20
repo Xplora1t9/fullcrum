@@ -5,10 +5,14 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -48,6 +52,53 @@ public class PlaybackService extends Service {
     private MediaPlayer player;
     private final Handler tick = new Handler(Looper.getMainLooper());
     private boolean foregrounded;
+    private AudioFocusRequest focusRequest;
+    private boolean noisyRegistered;
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            pauseForRoute();
+        }
+    };
+
+    private final BroadcastReceiver noisy = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent != null && AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                pauseForRoute();
+            }
+        }
+    };
+
+    private void pauseForRoute() {
+        if (player != null) {
+            try { if (player.isPlaying()) player.pause(); } catch (Exception ignored) {}
+        }
+        playing = false;
+        publish();
+        dispatch("pause");
+    }
+
+    private void requestFocus() {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        if (focusRequest == null) {
+            focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build();
+        }
+        am.requestAudioFocus(focusRequest);
+    }
+
+    private void abandonFocus() {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null || focusRequest == null) return;
+        am.abandonAudioFocusRequest(focusRequest);
+    }
 
     static void open(Context c, String uri, String title, boolean start) {
         Intent i = new Intent(c, PlaybackService.class).setAction(ACTION_OPEN);
@@ -95,6 +146,7 @@ public class PlaybackService extends Service {
         session.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
+                requestFocus();
                 if (player != null && !player.isPlaying()) player.start();
                 playing = true;
                 publish();
@@ -135,6 +187,15 @@ public class PlaybackService extends Service {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
         session.setActive(true);
+        if (!noisyRegistered) {
+            IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(noisy, filter);
+            }
+            noisyRegistered = true;
+        }
     }
 
     @Override
@@ -212,6 +273,7 @@ public class PlaybackService extends Service {
             player.setOnPreparedListener(mp -> {
                 duration = mp.getDuration();
                 if (start) {
+                    requestFocus();
                     mp.start();
                     playing = true;
                 }
@@ -325,6 +387,11 @@ public class PlaybackService extends Service {
         foregrounded = false;
         playing = false;
         tick.removeCallbacks(ticker);
+        abandonFocus();
+        if (noisyRegistered) {
+            try { unregisterReceiver(noisy); } catch (Exception ignored) {}
+            noisyRegistered = false;
+        }
         if (player != null) {
             try { player.release(); } catch (Exception ignored) {}
             player = null;

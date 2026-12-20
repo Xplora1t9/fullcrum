@@ -29,10 +29,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -131,8 +134,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                askMediaPermission();
-                rescanAll();
+                replayLibrary();
                 if (pending != null) {
                     String cmd = pending;
                     pending = null;
@@ -163,6 +165,28 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (front == this) front = null;
         super.onDestroy();
+    }
+
+    private boolean readRequested;
+
+    private File libraryCacheFile() {
+        return new File(getFilesDir(), "library-cache.json");
+    }
+
+    private void replayLibrary() {
+        try {
+            File file = libraryCacheFile();
+            if (!file.exists() || web == null) return;
+            String raw = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            if (raw.isEmpty()) return;
+            web.evaluateJavascript("window.onNativeLibrary && window.onNativeLibrary(" + JSONObject.quote(raw) + ")", null);
+        } catch (Exception ignored) {}
+    }
+
+    private void rememberLibrary(String json) {
+        try {
+            Files.write(libraryCacheFile().toPath(), json.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
     }
 
     private void askBattery() {
@@ -237,13 +261,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String net(String url) {
             if (url == null) return "";
-            if (!url.startsWith("https://lrclib.net/") && !url.startsWith("https://itunes.apple.com/") && !url.startsWith("https://en.wikipedia.org/")) return "";
+            if (!url.startsWith("https://lrclib.net/")
+                    && !url.startsWith("https://itunes.apple.com/")
+                    && !url.startsWith("https://en.wikipedia.org/")
+                    && !url.startsWith("https://musicbrainz.org/")
+                    && !url.startsWith("https://api.lyrics.ovh/")) return "";
             java.net.HttpURLConnection conn = null;
             try {
                 conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(8000);
-                conn.setRequestProperty("User-Agent", "Elohim777Player/1.6");
+                conn.setRequestProperty("User-Agent", "Elohim777Player/1.7 (https://github.com/Xplora1t9/fullcrum)");
+                conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
                 java.io.InputStream in = conn.getInputStream();
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[4096];
@@ -260,7 +289,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void rescan() {
-            ui.post(() -> rescanAll());
+            ui.post(() -> {
+                readRequested = true;
+                if (!hasMediaPermission()) {
+                    askMediaPermission();
+                    return;
+                }
+                rescanAll();
+            });
         }
 
         @JavascriptInterface
@@ -298,7 +334,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_MEDIA) rescanAll();
+        if (requestCode == REQ_MEDIA && readRequested) {
+            readRequested = false;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) rescanAll();
+        }
     }
 
     @Override
@@ -313,7 +352,7 @@ public class MainActivity extends Activity {
 
     private void rescanAll() {
         final SharedPreferences prefs = getSharedPreferences("elohim", MODE_PRIVATE);
-        final boolean scanAudio = prefs.getBoolean("scanAudio", true);
+        final boolean scanAudio = prefs.getBoolean("scanAudio", false);
         final Set<String> trees = new HashSet<>(prefs.getStringSet("trees", new HashSet<String>()));
         new Thread(() -> {
             JSONArray out = new JSONArray();
@@ -328,7 +367,9 @@ public class MainActivity extends Activity {
                     walk(tree, rootId, rootName == null ? "Music" : rootName, out, 0);
                 } catch (Exception ignored) { }
             }
-            final String json = org.json.JSONObject.quote(out.toString());
+            final String raw = out.toString();
+            rememberLibrary(raw);
+            final String json = JSONObject.quote(raw);
             ui.post(() -> {
                 if (web != null) {
                     web.evaluateJavascript("window.onNativeLibrary && window.onNativeLibrary(" + json + ")", null);

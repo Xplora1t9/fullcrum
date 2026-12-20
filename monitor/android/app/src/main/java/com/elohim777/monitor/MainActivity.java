@@ -1,11 +1,17 @@
 package com.elohim777.monitor;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -29,6 +35,7 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
+        view.addJavascriptInterface(new Bridge(), "Android");
         view.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
@@ -43,6 +50,47 @@ public class MainActivity extends Activity {
             }
         });
         view.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    private void notifyPager(String title, String link) {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 41);
+        }
+        String last = getSharedPreferences("elohim", MODE_PRIVATE).getString("pagerNotified", "");
+        if (link == null || link.isEmpty() || link.equals(last)) return;
+        getSharedPreferences("elohim", MODE_PRIVATE).edit().putString("pagerNotified", link).apply();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        String channel = "pager";
+        if (nm.getNotificationChannel(channel) == null) {
+            NotificationChannel created = new NotificationChannel(channel, "Pager", NotificationManager.IMPORTANCE_DEFAULT);
+            created.setDescription("World-changing headlines");
+            nm.createNotificationChannel(created);
+        }
+        Notification note = new Notification.Builder(this, channel)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Elohim pager")
+                .setContentText(title == null ? "" : title)
+                .setAutoCancel(true)
+                .build();
+        nm.notify(777, note);
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public void pager(String title, String link) {
+            String safeTitle = title == null ? "" : title;
+            String safeLink = link == null ? "" : link;
+            runOnUiThread(() -> {
+                getSharedPreferences("elohim", MODE_PRIVATE).edit()
+                        .putString("pagerTitle", safeTitle)
+                        .putString("pagerLink", safeLink)
+                        .apply();
+                PagerWidget.push(MainActivity.this);
+                notifyPager(safeTitle, safeLink);
+            });
+        }
     }
 
     @Override
