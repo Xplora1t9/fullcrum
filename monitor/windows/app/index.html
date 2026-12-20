@@ -82,15 +82,54 @@ try {
   #variants button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   #status { margin:0; padding:0 14px 8px; color:var(--muted); font-size:13px; }
   #status b { color:var(--accent); font-weight:500; }
-  #stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 380px; }
-  #mapwrap { min-height:0; position:relative; background:var(--bg); }
+  #stage { flex:1; min-height:0; position:relative; }
+  #mapwrap { position:absolute; inset:0; display:none; background:var(--bg); }
   #map { position:absolute; inset:0; background:var(--bg); }
   #side {
-    min-height:0; overflow:auto; background:var(--bg); border-left:1px solid var(--line);
+    position:absolute; inset:0; display:none; overflow:auto; border-left:0;
+    background:var(--bg);
     background-image:repeating-linear-gradient(-18deg, transparent, transparent 22px, var(--vein) 22px, var(--vein) 23px);
-    padding:8px 12px 20px;
+    padding:28px 32px 48px;
   }
-  section { margin:0 0 8px; }
+  #app[data-view="map"] #mapwrap { display:block; }
+  #app[data-view="news"] #side,
+  #app[data-view="markets"] #side,
+  #app[data-view="watch"] #side,
+  #app[data-view="live"] #side { display:block; }
+  #app[data-view="news"] #side section,
+  #app[data-view="markets"] #side section,
+  #app[data-view="watch"] #side section,
+  #app[data-view="live"] #side section { display:none; }
+  #app[data-view="news"] #brief,
+  #app[data-view="news"] #news,
+  #app[data-view="news"] #cyber { display:block; }
+  #app[data-view="markets"] #markets { display:block; }
+  #app[data-view="watch"] #watch,
+  #app[data-view="watch"] #climate { display:block; }
+  #app[data-view="live"] #live { display:block; }
+  #pager {
+    display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;
+    margin:0 16px 8px; padding:16px 18px; border:1px solid var(--line); border-radius:16px; background:var(--panel);
+  }
+  #pager[hidden] { display:none !important; }
+  #pager strong { display:block; margin-top:4px; font-family:Fraunces, Georgia, serif; font-weight:500; font-size:20px; line-height:1.3; }
+  .pager-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .pager-actions a, .pager-actions button {
+    min-height:44px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:var(--field);
+    color:var(--ink); text-decoration:none; display:inline-flex; align-items:center;
+  }
+  #screen { max-width:520px; aspect-ratio:16/9; background:#05070d; border-radius:18px; overflow:hidden; margin:14px 0 12px; }
+  #screen iframe { width:100%; height:100%; border:0; }
+  #screen .open { height:100%; display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:18px; background:linear-gradient(180deg,#16304a,#070d18); }
+  #screen .open b { display:block; font-family:Fraunces, Georgia, serif; font-size:28px; font-weight:500; }
+  #livePlay { min-height:44px; padding:0 16px; border:0; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-weight:600; }
+  #dock {
+    display:flex; flex:none; background:var(--bar); border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  #dock button { flex:1; min-height:56px; border:0; background:transparent; color:var(--muted); }
+  #dock button.on { color:var(--accent); }
+  section { margin:0 0 18px; max-width:860px; }
   section h2 {
     font-family:Fraunces, Georgia, serif; font-weight:500; font-size:22px; margin:12px 0 8px;
   }
@@ -111,7 +150,6 @@ try {
   .city { min-height:72px; }
   .city b { font-family:Fraunces, Georgia, serif; font-size:20px; font-weight:500; }
   #sources { color:var(--muted); font-size:12px; line-height:1.4; margin:12px 0 0; }
-  #dock { display:none; }
   #sheet {
     position:fixed; inset:0; z-index:40; background:var(--bg); color:var(--ink); overflow:auto;
     background-image:repeating-linear-gradient(-18deg, transparent, transparent 22px, var(--vein) 22px, var(--vein) 23px);
@@ -148,23 +186,10 @@ try {
   .flare i { border-radius:2px; transform:rotate(45deg) scale(.72); }
   .empty { color:var(--muted); margin:8px 0; }
   @media (max-width: 840px) {
-    #stage { display:block; position:relative; }
-    #mapwrap { position:absolute; inset:0; display:none; }
-    #side { position:absolute; inset:0; border-left:0; display:none; }
-    #app[data-view="map"] #mapwrap { display:block; }
-    #app[data-view="news"] #side, #app[data-view="markets"] #side, #app[data-view="watch"] #side { display:block; }
-    #app[data-view="news"] #side section, #app[data-view="markets"] #side section, #app[data-view="watch"] #side section { display:none; }
-    #app[data-view="news"] #brief, #app[data-view="news"] #news, #app[data-view="news"] #cyber { display:block; }
-    #app[data-view="markets"] #markets { display:block; }
-    #app[data-view="watch"] #watch, #app[data-view="watch"] #climate { display:block; }
-    #dock {
-      display:flex; flex:none; background:var(--bar); border-top:1px solid var(--line);
-      padding-bottom:env(safe-area-inset-bottom);
-    }
-    #dock button { flex:1; height:52px; border:0; background:transparent; color:var(--muted); }
-    #dock button.on { color:var(--accent); }
-    .grid2 { grid-template-columns:1fr 1fr; }
+    #side { padding:18px 16px 32px; }
+    #pager { margin:0 10px 8px; }
     #sheet h1 { font-size:40px; }
+    #screen .open b { font-size:22px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { scroll-behavior:auto !important; transition:none !important; }
@@ -187,6 +212,17 @@ try {
     <div id="variants" role="tablist"></div>
     <p id="status">Opening the desk.</p>
   </header>
+  <aside id="pager" hidden>
+    <div>
+      <p class="eyebrow">Pager</p>
+      <strong id="pagerTitle"></strong>
+    </div>
+    <div class="pager-actions">
+      <a id="pagerLink" target="_blank" rel="noreferrer">Open</a>
+      <button type="button" id="pagerSeen">Seen</button>
+      <button type="button" id="pagerArm">Alert me</button>
+    </div>
+  </aside>
   <div id="stage">
     <div id="mapwrap"><div id="map"></div></div>
     <aside id="side">
@@ -196,12 +232,22 @@ try {
       <section id="watch"></section>
       <section id="climate"></section>
       <section id="cyber"></section>
+      <section id="live">
+        <h2>Live</h2>
+        <div class="choice" id="liveDesk">
+          <button type="button" data-live="cnn" class="on">CNN</button>
+          <button type="button" data-live="aljazeera">Al Jazeera</button>
+        </div>
+        <div id="screen"></div>
+        <p class="empty">One picture, on this page only. Stories stay on News.</p>
+      </section>
       <p id="sources"></p>
     </aside>
   </div>
   <nav id="dock">
     <button type="button" data-view="map" class="on">Map</button>
     <button type="button" data-view="news">News</button>
+    <button type="button" data-view="live">Live</button>
     <button type="button" data-view="markets">Markets</button>
     <button type="button" data-view="watch">Watch</button>
   </nav>
@@ -240,7 +286,7 @@ try {
   ];
   var GRIM = /war|kill|dead|death|crash|attack|missile|bomb|murder|shoot|disaster|earthquake|flood|cyclone|hurricane/i;
 
-  var state = { theme: "lapis", variant: "world", view: "map", query: "" };
+  var state = { theme: "lapis", variant: "world", view: "news", query: "" };
   try { Object.assign(state, JSON.parse(localStorage.getItem("elohim-monitor") || "{}")); } catch (e) {}
   if (THEMES.indexOf(state.theme) < 0) state.theme = "lapis";
   if (!VARIANTS.some(function (v) { return v[0] === state.variant; })) state.variant = "world";
@@ -249,6 +295,10 @@ try {
   var data = null;
   try { data = JSON.parse(localStorage.getItem("elohim-monitor-data") || "null"); } catch (e) {}
   var map, layer, marks, timer;
+  var LIVE = { cnn: "LcV8KUNlb5M", aljazeera: "rwYxWYcXxDg" };
+  var liveChannel = "cnn";
+  var liveOn = false;
+  if (["map", "news", "live", "markets", "watch"].indexOf(state.view) < 0) state.view = "news";
 
   function save() {
     localStorage.setItem("elohim-monitor", JSON.stringify({ theme: state.theme, variant: state.variant, view: state.view }));
@@ -431,7 +481,48 @@ try {
     var sources = (data && data.sources) || [];
     document.getElementById("sources").textContent = sources.length ? "Sources: " + sources.join(", ") + "." : "";
     paintMap();
+    paintLive();
+    paintPager();
     save();
+  }
+  function paintLive() {
+    var screen = document.getElementById("screen");
+    if (!screen) return;
+    document.querySelectorAll("#liveDesk button").forEach(function (btn) {
+      btn.classList.toggle("on", btn.getAttribute("data-live") === liveChannel);
+    });
+    if (!liveOn) {
+      var name = liveChannel === "cnn" ? "CNN" : "Al Jazeera";
+      screen.innerHTML = '<div class="open"><div><p class="eyebrow">' + name + '</p><b>Live desk</b></div><button type="button" id="livePlay">Play</button></div>';
+      return;
+    }
+    screen.innerHTML = '<iframe title="Live news" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen src="https://www.youtube-nocookie.com/embed/' + LIVE[liveChannel] + '?autoplay=1&mute=1&playsinline=1&rel=0"></iframe>';
+  }
+  function alertStory() {
+    var rows = (data && data.news) || [];
+    var seen = "";
+    try { seen = localStorage.getItem("elohim-pager-seen") || ""; } catch (e) {}
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].link !== seen && GRIM.test(rows[i].title)) return rows[i];
+    }
+    return null;
+  }
+  function paintPager() {
+    var story = alertStory();
+    var bar = document.getElementById("pager");
+    if (!story) { bar.hidden = true; return; }
+    bar.hidden = false;
+    document.getElementById("pagerTitle").textContent = story.title;
+    document.getElementById("pagerLink").href = story.link;
+    try {
+      if (window.Android && Android.pager) Android.pager(story.title || "", story.link || "");
+    } catch (e) {}
+    if (localStorage.getItem("elohim-pager") !== "1") return;
+    if (window.Android && Android.pager) return;
+    if (localStorage.getItem("elohim-pager-sent") === story.link) return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    localStorage.setItem("elohim-pager-sent", story.link);
+    try { new Notification("Elohim pager", { body: (story.source || "Desk") + ": " + story.title }); } catch (e) {}
   }
   function fly(lat, lon) {
     state.view = "map";
@@ -455,6 +546,8 @@ try {
       }).filter(function (item) { return item.title && item.link.indexOf("http") === 0; });
     }
     var feeds = [
+      ["https://news.google.com/rss/search?q=site:cnn.com+when:1d&hl=en-US&gl=US&ceid=US:en", "CNN", "world"],
+      ["https://www.aljazeera.com/xml/rss/all.xml", "Al Jazeera", "world"],
       ["https://feeds.bbci.co.uk/news/world/rss.xml", "BBC World", "world"],
       ["https://feeds.bbci.co.uk/news/technology/rss.xml", "BBC Tech", "tech"],
       ["https://feeds.bbci.co.uk/news/business/rss.xml", "BBC Business", "finance"],
@@ -462,8 +555,19 @@ try {
       ["https://www.bleepingcomputer.com/feed/", "BleepingComputer", "cyber"]
     ];
     var news = [];
+    function fromRssJson(json, source, desk) {
+      return ((json && json.items) || []).slice(0, 7).map(function (item) {
+        return { title: item.title || "", link: item.link || "", source: source, date: item.pubDate || "", desk: desk };
+      }).filter(function (item) { return item.title && String(item.link).indexOf("http") === 0; });
+    }
     await Promise.all(feeds.map(function (feed) {
-      return text(feed[0]).then(function (xml) { news = news.concat(items(xml, feed[1], feed[2])); }).catch(function () {});
+      return text(feed[0]).then(function (xml) {
+        news = news.concat(items(xml, feed[1], feed[2]));
+      }).catch(function () {
+        return text("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed[0])).then(function (raw) {
+          news = news.concat(fromRssJson(JSON.parse(raw), feed[1], feed[2]));
+        }).catch(function () {});
+      });
     }));
     var quakes = [];
     try {
@@ -473,7 +577,7 @@ try {
         return { mag: f.properties.mag, place: f.properties.place, time: f.properties.time, lon: c[0], lat: c[1], url: f.properties.url };
       });
     } catch (e) {}
-    return { updated: new Date().toISOString(), news: news, quakes: quakes, markets: [], crypto: [], fx: [], climate: [], disasters: [], sources: ["BBC", "USGS"] };
+    return { updated: new Date().toISOString(), news: news, quakes: quakes, markets: [], crypto: [], fx: [], climate: [], disasters: [], sources: ["CNN", "Al Jazeera", "BBC", "USGS"] };
   }
   async function load() {
     document.getElementById("status").innerHTML = "<b>Live</b> · Reading the feeds";
@@ -510,6 +614,7 @@ try {
     var sheet = document.getElementById("sheet");
     if (!sheet.hidden) { sheet.hidden = true; return true; }
     if (state.query) { state.query = ""; document.getElementById("q").value = ""; render(); return true; }
+    if (state.view === "live" && liveOn) { liveOn = false; paintLive(); return true; }
     if (state.view !== "map") { state.view = "map"; render(); return true; }
     return false;
   };
@@ -526,13 +631,32 @@ try {
     var btn = event.target.closest("button");
     if (!btn) return;
     state.view = btn.getAttribute("data-view");
+    if (state.view !== "live") liveOn = false;
     render();
     if (map) setTimeout(function () { map.invalidateSize(); }, 40);
   };
   document.getElementById("side").onclick = function (event) {
+    var play = event.target.closest("#livePlay");
+    if (play) { liveOn = true; paintLive(); return; }
+    var desk = event.target.closest("[data-live]");
+    if (desk) { liveChannel = desk.getAttribute("data-live"); liveOn = false; paintLive(); return; }
     var btn = event.target.closest("[data-lat]");
     if (!btn) return;
     fly(Number(btn.getAttribute("data-lat")), Number(btn.getAttribute("data-lon")));
+  };
+  document.getElementById("pagerSeen").onclick = function () {
+    var story = alertStory();
+    if (!story) return;
+    localStorage.setItem("elohim-pager-seen", story.link);
+    paintPager();
+  };
+  document.getElementById("pagerArm").onclick = function () {
+    if (typeof Notification === "undefined") return;
+    Notification.requestPermission().then(function (permission) {
+      localStorage.setItem("elohim-pager", permission === "granted" ? "1" : "0");
+      document.getElementById("pagerArm").textContent = permission === "granted" ? "Alerts on" : "Alert me";
+      paintPager();
+    });
   };
   document.getElementById("sheet").onclick = function (event) {
     var theme = event.target.closest("[data-theme-pick]");
