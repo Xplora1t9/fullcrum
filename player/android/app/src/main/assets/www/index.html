@@ -421,6 +421,7 @@
   .desk-bar{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px 6px; flex-shrink:0;}
   .desk-bar[hidden]{display:none !important;}
   .choose-btn{min-height:44px; padding:0 16px; border-radius:999px; border:1px solid var(--lapis-bright); background:transparent; color:var(--rune-cyan); font:inherit; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; cursor:pointer;}
+  .stage-back{align-self:flex-start; margin:0 0 12px;}
   #deskLabel{font-family:'Cinzel',serif; font-size:20px; font-weight:500;}
   .home-desk{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; display:flex; flex-direction:column; justify-content:center; gap:22px; padding:28px 22px calc(40px + env(safe-area-inset-bottom));}
   .home-kicker{font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.22em; text-transform:uppercase; color:var(--sun-gold);}
@@ -473,7 +474,7 @@
 <main>
   <div class="sidebar">
     <div class="desk-bar" id="deskBar" hidden>
-      <button type="button" class="choose-btn" id="chooseBtn">Choose</button>
+      <button type="button" class="choose-btn" id="chooseBtn">Back</button>
       <span id="deskLabel">All songs</span>
     </div>
 
@@ -499,6 +500,7 @@
   </div>
 
   <div class="stage">
+    <button type="button" class="choose-btn stage-back" id="stageBack">Back</button>
     <div class="visual-wrap"><canvas id="suns" width="300" height="300"></canvas></div>
     <div class="now-title" id="nowTitle">No track loaded</div>
     <button class="now-sub" id="nowAlbum" type="button">Album</button>
@@ -1242,6 +1244,9 @@
       window._native = true;
       try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch(err){}
       window.Android.playUri(String(t.saf), t.title || '', !!autoplay);
+      window._nativeReady = true;
+      window._nativePlaying = !!autoplay;
+      $('#playIcon').innerHTML = autoplay ? PATH_PAUSE : PATH_PLAY;
     } else {
       window._native = false;
       audio.src = t.url;
@@ -1690,7 +1695,7 @@
     if(view === 'home') return;
     ({library:renderLibrary, files:renderFiles, queue:renderQueue, lists:renderLists})[view]();
   }
-  $('#chooseBtn').addEventListener('click', () => setView('home'));
+  $('#chooseBtn').addEventListener('click', () => window.playerBack());
   $('#view-home').addEventListener('click', e => {
     const b = e.target.closest('[data-go]');
     if(!b) return;
@@ -1747,6 +1752,7 @@
     if(!DESKTOP) restoreLocal();
   };
   window.onNativeClock = function(pos, dur, playing){
+    window._nativeReady = true;
     window._nativePlaying = !!playing;
     window._nativeDur = dur || 0;
     window._nativePos = pos || 0;
@@ -1779,18 +1785,27 @@
       return;
     }
     if(cmd === 'play'){
-      if(qpos === -1){ if(lib.length) playTracks(lib, 0); return; }
-      if(window._native && window.Android.playerCmd){ window.Android.playerCmd('play'); return; }
-      if(audio.paused) audio.play().catch(() => {});
+      window._nativePlaying = true;
+      window._nativeReady = true;
+      $('#playIcon').innerHTML = PATH_PAUSE;
+      if(qpos === -1 && lib.length) playTracks(lib, 0);
+      return;
     } else if(cmd === 'pause'){
-      if(window._native && window.Android.playerCmd){ window.Android.playerCmd('pause'); return; }
-      if(!audio.paused) audio.pause();
+      window._nativePlaying = false;
+      $('#playIcon').innerHTML = PATH_PLAY;
+      return;
     } else if(cmd === 'toggle'){
       $('#playBtn').click();
     } else if(cmd === 'ended'){
       stepNext(true);
     } else if(cmd === 'next') stepNext(false);
     else if(cmd === 'prev') stepPrev();
+    else if(cmd === 'native-error'){
+      window._nativeReady = false;
+      window._nativePlaying = false;
+      $('#playIcon').innerHTML = PATH_PLAY;
+      toast('This track would not play');
+    }
   };
   $('#pickFolder').addEventListener('click', () => {
     if(NATIVE){ nativePicking = true; window.Android.pickFolder(); }
@@ -1817,12 +1832,21 @@
 
   /* ---------- Transport ---------- */
   $('#playBtn').addEventListener('click', () => {
-    if(qpos === -1){ if(lib.length) playTracks(lib, 0); return; }
-    if(window._native && window.Android.playerCmd){
-      window.Android.playerCmd(window._nativePlaying ? 'pause' : 'play');
+    const t = byId.get(queue[qpos]);
+    if(!t){
+      if(lib.length) playTracks(lib, 0);
+      else toast('Open All songs and tap a track');
       return;
     }
-    if(audio.paused) audio.play().catch(() => {}); else audio.pause();
+    if(NATIVE && t.saf != null && window.Android && window.Android.playUri){
+      if(window._nativePlaying){ window.Android.playerCmd('pause'); return; }
+      if(!window._nativeReady){ loadCurrent(true); return; }
+      window.Android.playerCmd('play');
+      return;
+    }
+    if(!audio.src || audio.src === location.href){ loadCurrent(true); return; }
+    if(audio.paused) audio.play().catch(() => toast('This track would not play'));
+    else audio.pause();
   });
   $('#nextBtn').addEventListener('click', () => stepNext(false));
   $('#prevBtn').addEventListener('click', stepPrev);
@@ -1853,6 +1877,10 @@
     savePL();
   });
   audio.addEventListener('play', () => { $('#playIcon').innerHTML = PATH_PAUSE; startViz(); nativePlayState(); });
+  audio.addEventListener('error', () => {
+    if(window._native) return;
+    toast('This track would not play');
+  });
   audio.addEventListener('pause', () => { $('#playIcon').innerHTML = PATH_PLAY; nativePlayState(); });
   audio.addEventListener('ended', () => {
     if(repeatMode === 2){ audio.currentTime = 0; audio.play().catch(() => {}); return; }
@@ -1884,7 +1912,7 @@
   }
 
   document.addEventListener('keydown', e => {
-    if(e.key === 'Escape'){ closeSheet(); return; }
+    if(e.key === 'Escape'){ e.preventDefault(); if(window.playerBack) window.playerBack(); return; }
     if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
     if(e.code === 'KeyM' || e.code === 'KeyO'){ $('#openSettings').click(); }
     else if(e.code === 'Space'){ e.preventDefault(); $('#playBtn').click(); }
@@ -2489,17 +2517,20 @@
       if(img) img.style.opacity = '0';
     }
   });
-  document.addEventListener('keydown', (e) => {
-    if(e.key === 'Escape') leaveFull();
-  });
   window.playerBack = function(){
     if($('#pageAnalyze').classList.contains('on')){ $('#pageAnalyze').classList.remove('on'); return true; }
     if($('#pageLyrics').classList.contains('on')){ $('#pageLyrics').classList.remove('on'); return true; }
     if($('#pageSettings').classList.contains('on')){ $('#pageSettings').classList.remove('on'); return true; }
-    if($('#sheetBack').classList.contains('open')){ $('#sheetBack').classList.remove('open'); return true; }
+    if($('#sheetBack').classList.contains('open')){ closeSheet(); return true; }
     if(document.body.classList.contains('fs') || document.fullscreenElement){ leaveFull(); return true; }
+    if(document.body.classList.contains('mode-now')){ showMode('library'); return true; }
+    if(view === 'files' && cwd.length){ cwd = cwd.slice(0, -1); renderFiles(); return true; }
+    if(view === 'lists' && openPl != null){ openPl = null; renderLists(); return true; }
+    if(view !== 'home'){ setView('home'); return true; }
     return false;
   };
+  const stageBack = $('#stageBack');
+  if(stageBack) stageBack.addEventListener('click', () => window.playerBack());
   function wplOf(name, items){
     const esc = s => String(s).replace(/&/g,'&').replace(/</g,'<').replace(/"/g,'"');
     const media = (items || []).map(src => '      <media src="' + esc(src) + '"/>').join('\n');

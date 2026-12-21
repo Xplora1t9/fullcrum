@@ -179,6 +179,11 @@ public class MainActivity extends Activity {
             if (!file.exists() || web == null) return;
             String raw = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
             if (raw.isEmpty()) return;
+            if (!cacheHasUris(raw)) {
+                rescanAll();
+                return;
+            }
+            bindCachedLibrary(raw);
             web.evaluateJavascript("window.onNativeLibrary && window.onNativeLibrary(" + JSONObject.quote(raw) + ")", null);
         } catch (Exception ignored) {}
     }
@@ -186,6 +191,28 @@ public class MainActivity extends Activity {
     private void rememberLibrary(String json) {
         try {
             Files.write(libraryCacheFile().toPath(), json.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
+    private boolean cacheHasUris(String raw) {
+        try {
+            JSONArray arr = new JSONArray(raw);
+            if (arr.length() == 0) return true;
+            return arr.getJSONObject(0).has("uri");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void bindCachedLibrary(String raw) {
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int n = 0; n < arr.length(); n++) {
+                JSONObject o = arr.getJSONObject(n);
+                String uri = o.optString("uri", "");
+                if (uri.isEmpty()) continue;
+                indexFor(Uri.parse(uri), o.optString("mime", "audio/mpeg"), o.optString("name", "audio"));
+            }
         } catch (Exception ignored) {}
     }
 
@@ -436,6 +463,8 @@ public class MainActivity extends Activity {
                 o.put("path", root + "/" + rel + name);
                 o.put("name", name);
                 o.put("kind", "audio");
+                o.put("uri", doc.toString());
+                o.put("mime", mime == null ? "audio/mpeg" : mime);
                 o.put("i", indexFor(doc, mime, name));
                 out.put(o);
                 n++;

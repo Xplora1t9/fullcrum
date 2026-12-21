@@ -147,10 +147,14 @@ public class PlaybackService extends Service {
             @Override
             public void onPlay() {
                 requestFocus();
-                if (player != null && !player.isPlaying()) player.start();
-                playing = true;
+                try {
+                    if (player != null && !player.isPlaying()) player.start();
+                    playing = player != null && player.isPlaying();
+                } catch (Exception ignored) {
+                    playing = false;
+                }
                 publish();
-                dispatch("play");
+                if (playing) dispatch("play");
             }
 
             @Override
