@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elohim Typewriter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  :root { --ivory:#f4efe4; --key:#f7f1e4; --wood:#6a3d28; --tab:#c4372c; --ink:#1c1915; --desk:#14110e; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background: radial-gradient(120% 80% at 50% 0%, #2a241e 0%, var(--desk) 55%); color: var(--ivory); font-family: "Avenir Next", "Segoe UI", sans-serif; }
+  .tw { height: 100dvh; display:flex; flex-direction:column; overflow:hidden; }
+  .stage { flex:1; min-height:0; display:grid; place-items:center; perspective:900px; padding:8px 10px 0; overflow:hidden; }
+  .machine { width:min(680px, 96%); transform:rotateX(10deg); filter:drop-shadow(0 18px 18px rgba(0,0,0,.45)); }
+  .top { background:linear-gradient(#d9d2c6,#cfc6b8); border-radius:10px 10px 0 0; padding:10px 12px 0; }
+  .platen { position:relative; height:148px; border-radius:8px 8px 0 0; background:linear-gradient(#1a1a1a,#3a3a3a 40%,#111); overflow:hidden; }
+  .paper { position:absolute; left:8%; right:8%; top:-30px; bottom:18px; background:#f7f4ee; color:#1c1915; font-family:"Special Elite","Courier New",monospace; font-size:16px; line-height:1.35; padding:36px 12px 8px; overflow:hidden; transition:transform 70ms linear; }
+  .guide { position:absolute; left:14%; bottom:10px; width:14px; height:18px; margin-left:-7px; border:2px solid #d7d2c8; border-bottom:none; clip-path:polygon(0 0,100% 0,70% 100%,30% 100%); }
+  .guide.bell { border-color:#e8a33d; }
+  .wood { display:flex; justify-content:space-between; background:linear-gradient(90deg,#6a3d28,#8a5a3a 40%,#6a3d28); padding:6px 10px; letter-spacing:.22em; font-size:11px; text-transform:uppercase; }
+  .badge { letter-spacing:.04em; text-transform:none; }
+  .badge i { font-family:Palatino,serif; margin-left:4px; }
+  .bodybar { height:16px; background:linear-gradient(#efe8dc,#d9d0c2); border-radius:0 0 12px 12px; }
+  .slug { display:inline-block; position:relative; }
+  .filled { text-shadow:.4px 0 currentColor,-.4px 0 currentColor; }
+  .ghost::after { content:attr(data-ch); position:absolute; left:.7px; top:.4px; opacity:.35; }
+  .tools { display:flex; gap:6px; overflow-x:auto; padding:6px 8px 0; }
+  .status { margin:4px 10px 0; font-size:12px; letter-spacing:.08em; text-transform:uppercase; opacity:.8; }
+  .hands { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:8px 8px calc(10px + env(safe-area-inset-bottom)); }
+  .pad { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; align-content:end; }
+  button { min-height:42px; border:0; border-radius:8px; background:linear-gradient(#fffaf1,var(--key)); color:var(--ink); font-family:"Special Elite","Courier New",monospace; font-size:15px; box-shadow:0 3px 0 #b7ad9c; }
+  button:active { transform:translateY(3px); box-shadow:none; }
+  .fn { font-family:"Avenir Next","Segoe UI",sans-serif; font-size:11px; letter-spacing:.04em; text-transform:uppercase; padding:0 12px; }
+  .fnrow { grid-column:1 / -1; display:flex; gap:5px; }
+  .fnrow .fn { flex:1; }
+  .tabkey { background:linear-gradient(#e15a4e,var(--tab)); color:#fff8ea; }
+  .on { outline:2px solid #e8a33d; }
+  .sheet { position:fixed; left:8px; right:8px; bottom:calc(8px + env(safe-area-inset-bottom)); max-height:70dvh; overflow:auto; background:#1c1814; color:var(--ivory); border:1px solid rgba(244,239,228,.16); border-radius:14px; padding:14px; z-index:5; }
+  .sheet h2 { font-family:Palatino,serif; font-size:16px; margin:0 0 8px; }
+  .sheet p, .row { font-size:13px; line-height:1.45; color:#d9d0c2; }
+  .row { display:flex; justify-content:space-between; gap:8px; align-items:center; border-top:1px solid rgba(244,239,228,.1); padding:6px 0; }
+  .alpha { display:flex; flex-wrap:wrap; gap:6px; }
+  .sort { width:64px; background:#f7f4ee; color:#1c1915; border-radius:6px; text-align:center; padding:6px 2px 4px; font-family:"Special Elite",monospace; }
+  .sort small { display:block; font-family:"Avenir Next",sans-serif; font-size:9px; color:#5c5348; }
+  @media (min-width:900px) { .platen { height:210px; } button { min-height:52px; font-size:18px; } .paper { font-size:18px; } }
+  @media (max-height:740px) { .platen { height:108px; } button { min-height:38px; } }
+</style>
+</head>
+<body>
+<div class="tw">
+  <div class="stage">
+    <div class="machine">
+      <div class="top">
+        <div class="platen">
+          <div class="paper" id="paper"></div>
+          <div class="guide" id="guide"></div>
+        </div>
+        <div class="wood"><span>Tabulator</span><span class="badge"><b>brother</b> <i>Deluxe 1300</i></span></div>
+      </div>
+      <div class="bodybar"></div>
+    </div>
+  </div>
+  <div class="tools" id="tools"></div>
+  <p class="status" id="status">Ready · column 0 / 62</p>
+  <div class="hands" id="hands"></div>
+</div>
+<div class="sheet" id="sheet" hidden></div>
+<script>
+const MARGIN = 62, BELL = 54, STORE = "elohim-typewriter-page";
+const LEFT = [["1","2","3","4","5"],["Q","W","E","R","T"],["A","S","D","F","G"],["Z","X","C","V","B"]];
+const RIGHT = [["6","7","8","9","0"],["Y","U","I","O","P"],["H","J","K","L","'"],["N","M",",",".","?"]];
+const SOUNDS = {
+  key: ["sounds/key-1.wav","sounds/key-2.wav","sounds/key-3.wav","sounds/key-4.wav"],
+  space: ["sounds/space.wav"], shift: ["sounds/shift.wav"], return: ["sounds/return.wav"], tab: ["sounds/tab.wav"]
+};
+const TAKES = [
+  ["key","sounds/raw-keys.aac","Five separate strikes, evenly spaced."],
+  ["space","sounds/raw-space.aac","One soft double click, quieter than a typebar."],
+  ["key","sounds/raw-typing.aac","A long page, fifty-five strikes, a pause in the middle."],
+  ["key","sounds/raw-steady.aac","Steady strikes that speed up."],
+  ["return","sounds/raw-return.aac","A lever sweep and the carriage coming home."],
+  ["tab","sounds/raw-tab.aac","Clicks that gather speed, the carriage running to a stop."]
+];
+const FILL = new Set("aeogdbpqAODBPRQ".split(""));
+const LIGHT = new Set(["i","l","t","j","f","I","1","'",",","."]);
+const HIGH = new Set("ABCDEFGHKMNRW".split(""));
+const SPECIMEN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+let text = "", shift = false, lock = false, release = false, ribbon = "black", touch = "L", sheet = "none";
+try { text = localStorage.getItem(STORE) || ""; } catch (e) {}
+function lineOf(s){ const i = s.lastIndexOf("\n"); return s.slice(i+1); }
+function play(bank){
+  const list = SOUNDS[bank];
+  const a = new Audio(list[Math.floor(Math.random()*list.length)]);
+  a.volume = touch === "H" ? 1 : 0.72;
+  a.play().catch(function(){});
+}
+function shifted(ch, on){
+  if (!on) return (ch >= "A" && ch <= "Z") ? ch.toLowerCase() : ch;
+  const figures = {"1":"!","2":'"',"3":"#","4":"$","5":"%","6":"&","7":"/","8":"(","9":")","0":"="};
+  return figures[ch] || ch.toUpperCase();
+}
+function ink(ch, index){
+  if (ch === " " || ch === "\n") return { cls:"", style:"" };
+  const n = (index * 17 + ch.charCodeAt(0) * 13) % 100;
+  let cls = "slug", style = "";
+  if (ribbon === "stencil") style += "opacity:.08;";
+  else if (ribbon === "red" && n % 2 === 0) style += "color:#7a2a22;";
+  if (LIGHT.has(ch) || n < 8) { style += "opacity:" + (ribbon === "stencil" ? ".05" : (0.45 + (n%5)*0.06)) + ";"; cls += " dry"; }
+  if (FILL.has(ch) && n % 9 === 0) cls += " filled";
+  if (HIGH.has(ch) && n % 7 === 0) style += "transform:translateY(-0.08em);";
+  else if (n % 11 === 0) style += "transform:translateY(" + (n%2? "-0.04em" : "0.06em") + ") rotate(" + (n%2? "1deg" : "-1.2deg") + ");";
+  if (n % 23 === 0) cls += " ghost";
+  return { cls: cls, style: style };
+}
+function noteOf(ch){
+  if (FILL.has(ch)) return "bowl clogs";
+  if (LIGHT.has(ch)) return "dry, skips";
+  if (HIGH.has(ch)) return "sits high";
+  if (ch === ch.toUpperCase()) return "shift, even";
+  return "clean strike";
+}
+function save(){ try { localStorage.setItem(STORE, text); } catch (e) {} }
+function paint(){
+  const paper = document.getElementById("paper");
+  const col = lineOf(text).length;
+  paper.style.transform = "translateX(calc(" + (-col) + " * 0.62em))";
+  let html = text.length ? "" : '<span style="opacity:.35">a blank sheet</span>';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\n") { html += "<br>"; continue; }
+    const mark = ink(ch, i);
+    const shown = ch === " " ? "&nbsp;" : ch.replace(/&/g,"&").replace(/</g,"<");
+    html += '<span class="'+mark.cls+'" style="'+mark.style+'" data-ch="'+shown+'">'+shown+"</span>";
+  }
+  paper.innerHTML = html;
+  document.getElementById("guide").className = col >= BELL ? "guide bell" : "guide";
+  document.getElementById("status").textContent = (col >= BELL ? "Bell" : "Ready") + " · column " + col + " / " + MARGIN;
+  save();
+}
+function typeChar(raw, opts){
+  opts = opts || {};
+  const ch = opts.asIs ? raw : shifted(raw, shift || lock);
+  if (!opts.holdShift && !lock) shift = false;
+  if (lineOf(text).length >= MARGIN && !release) { document.getElementById("status").textContent = "Margin"; return; }
+  if (release) release = false;
+  text += ch;
+  play(ch === " " ? "space" : "key");
+  paint();
+}
+function backspace(){ if (!text) return; text = text.slice(0,-1); play("space"); paint(); }
+function carriage(){ text += "\n"; play("return"); paint(); document.getElementById("status").textContent = "Return"; }
+function tab(){
+  const col = lineOf(text).length;
+  let add = 8 - (col % 8); if (add === 0) add = 8;
+  add = Math.min(add, MARGIN - col);
+  if (add <= 0) { document.getElementById("status").textContent = "Margin"; return; }
+  text += " ".repeat(add); play("tab"); paint();
+}
+function onKey(label){
+  if (label === "⇧") { if (lock) lock = false; shift = !shift; play("shift"); drawPads(); return; }
+  if (label === "LOCK") { lock = !lock; if (lock) shift = true; play("shift"); drawPads(); return; }
+  if (label === "⏎") return carriage();
+  if (label === "←") return backspace();
+  if (label === "TAB") return tab();
+  typeChar(label);
+  drawPads();
+}
+function keyBtn(k){ return '<button type="button" data-k="'+k+'">'+k+'</button>'; }
+function drawPads(){
+  const hands = document.getElementById("hands");
+  function pad(rows, side){
+    let html = '<div class="pad">';
+    rows.forEach(function(row){ row.forEach(function(k){ html += keyBtn(k); }); });
+    if (side === "L") html += '<div class="fnrow"><button class="fn'+(shift||lock?" on":"")+'" data-k="⇧">'+(lock?"Lock":"Shift")+'</button><button class="fn" data-k="LOCK">Lock</button><button class="fn" data-k="←">Back</button></div>';
+    else html += '<div class="fnrow"><button class="fn" data-k=" ">Space</button><button class="tabkey" data-k="TAB">Tab</button><button class="fn" data-k="⏎">Return</button></div>';
+    return html + "</div>";
+  }
+  hands.innerHTML = pad(LEFT,"L") + pad(RIGHT,"R");
+}
+document.getElementById("hands").addEventListener("click", function(e){
+  const b = e.target.closest("button"); if (!b) return; onKey(b.getAttribute("data-k"));
+});
+function drawTools(){
+  document.getElementById("tools").innerHTML =
+    '<button class="fn" data-t="ribbon">Ribbon '+ribbon+'</button>'+
+    '<button class="fn'+(release?" on":"")+'" data-t="margin">Margin</button>'+
+    '<button class="fn" data-t="touch">Touch '+touch+'</button>'+
+    '<button class="fn" data-t="face">A–Z</button>'+
+    '<button class="fn" data-t="sound">Sounds</button>'+
+    '<button class="fn" data-t="assist">Assist</button>';
+}
+document.getElementById("tools").addEventListener("click", function(e){
+  const b = e.target.closest("button"); if (!b) return;
+  const t = b.getAttribute("data-t");
+  if (t === "ribbon") { const o = ["black","red","stencil"]; ribbon = o[(o.indexOf(ribbon)+1)%3]; paint(); }
+  if (t === "margin") release = true;
+  if (t === "touch") touch = touch === "H" ? "L" : "H";
+  if (t === "face" || t === "sound") openSheet(t);
+  if (t === "assist") assist();
+  drawTools();
+});
+function openSheet(which){
+  sheet = which;
+  const el = document.getElementById("sheet");
+  if (which === "face") {
+    let bits = "";
+    for (let i = 0; i < SPECIMEN.length; i++) {
+      const ch = SPECIMEN[i], mark = ink(ch, i+3);
+      bits += '<div class="sort"><span class="'+mark.cls+'" style="'+mark.style+'" data-ch="'+ch+'">'+ch+'</span><small>'+noteOf(ch)+'</small></div>';
+    }
+    el.innerHTML = "<h2>The sorts, a to Z</h2><p>The sheet in the machine was too pale to trace every letter. Thin sorts skip, bowls clog, and tired capitals sit high.</p><div class='alpha'>"+bits+"</div><button class='fn' id='close' style='margin-top:10px'>Close</button>";
+  } else {
+    el.innerHTML = "<h2>What the six tapes are</h2><p>No voices. Each file is the Deluxe. Play a tape if a label feels wrong.</p>" +
+      TAKES.map(function(t){ return '<div class="row"><div><strong>'+t[0]+'</strong><div>'+t[2]+'</div></div><button class="fn" data-src="'+t[1]+'">Play</button></div>'; }).join("") +
+      "<button class='fn' id='close'>Close</button>";
+  }
+  el.hidden = false;
+}
+document.getElementById("sheet").addEventListener("click", function(e){
+  if (e.target.id === "close") { document.getElementById("sheet").hidden = true; sheet = "none"; }
+  const src = e.target.getAttribute && e.target.getAttribute("data-src");
+  if (src) new Audio(src).play();
+});
+function assist(){
+  document.getElementById("status").textContent = "Assist is on the live machine. This copy types by hand.";
+}
+window.typewriterBack = function(){
+  if (!document.getElementById("sheet").hidden) { document.getElementById("sheet").hidden = true; sheet = "none"; return true; }
+  return true;
+};
+addEventListener("keydown", function(e){
+  if (e.key === "Escape") { document.getElementById("sheet").hidden = true; return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Shift") { shift = true; drawPads(); return; }
+  if (e.key === "Backspace") { e.preventDefault(); backspace(); return; }
+  if (e.key === "Enter") { e.preventDefault(); carriage(); return; }
+  if (e.key === "Tab") { e.preventDefault(); tab(); return; }
+  if (e.key.length === 1) { e.preventDefault(); typeChar(e.key, { asIs:true, holdShift:true }); }
+});
+addEventListener("keyup", function(e){ if (e.key === "Shift" && !lock) { shift = false; drawPads(); } });
+drawPads(); drawTools(); paint();
+</script>
+</body>
+</html>
