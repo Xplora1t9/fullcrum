@@ -1,0 +1,54 @@
+name: Typewriter Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "typewriter/windows/**"
+      - ".github/workflows/typewriter-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        working-directory: typewriter/windows
+        run: npm install
+
+      - name: Build installer
+        working-directory: typewriter/windows
+        run: npx electron-builder --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Collect installer
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          shopt -s nullglob
+          cp typewriter/windows/dist/*.exe "$RUNNER_TEMP/out/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typewriter-windows-1.0
+          path: ${{ runner.temp }}/out/*.exe
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: typewriter-windows-1.0
+          name: Elohim 777 Typewriter 1.0 for Windows
+          body: |
+            Version 1.0. The Brother Deluxe 1300 on Windows 8 and Windows 11.
+            The computer keyboard types it. The six tapes are the machine itself.
+          files: ${{ runner.temp }}/out/*.exe
