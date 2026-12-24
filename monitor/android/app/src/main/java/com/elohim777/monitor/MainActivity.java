@@ -11,15 +11,22 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 public class MainActivity extends Activity {
     private WebView view;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private FrameLayout full;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -33,13 +40,14 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(true);
+        settings.setLoadWithOverviewMode(false);
+        settings.setSupportZoom(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(view, true);
         if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
-        view.setWebChromeClient(new android.webkit.WebChromeClient());
+        view.setWebChromeClient(new Chrome());
         view.addJavascriptInterface(new Bridge(), "Android");
         view.setWebViewClient(new WebViewClient() {
             @Override
@@ -109,6 +117,41 @@ public class MainActivity extends Activity {
         nm.notify(777, note);
     }
 
+    private class Chrome extends WebChromeClient {
+        @Override
+        public void onShowCustomView(View shown, CustomViewCallback callback) {
+            if (customView != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            customView = shown;
+            customCallback = callback;
+            full = new FrameLayout(MainActivity.this);
+            full.setBackgroundColor(0xFF000000);
+            full.addView(shown, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+            setContentView(full);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        }
+
+        @Override
+        public void onHideCustomView() {
+            if (customView == null) return;
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            setContentView(view);
+            full = null;
+            customView = null;
+            if (customCallback != null) customCallback.onCustomViewHidden();
+            customCallback = null;
+        }
+    }
+
+    private boolean leaveFullScreen() {
+        if (customView == null) return false;
+        view.getWebChromeClient().onHideCustomView();
+        return true;
+    }
     private class Bridge {
         @JavascriptInterface
         public void pager(String title, String link) {
@@ -127,6 +170,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (leaveFullScreen()) return;
         view.evaluateJavascript("window.monitorBack&&window.monitorBack()", value -> {
             if ("false".equals(value)) moveTaskToBack(true);
         });

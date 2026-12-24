@@ -17,6 +17,7 @@
             android:exported="true"
             android:enableOnBackInvokedCallback="false"
             android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

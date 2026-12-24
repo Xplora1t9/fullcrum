@@ -115,16 +115,30 @@ try {
     min-height:44px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:var(--field);
     color:var(--ink); text-decoration:none; display:inline-flex; align-items:center;
   }
-  #screens { display:grid; gap:14px; }
-  #screens figure { margin:0; }
-  #screens figcaption {
-    margin:0 0 8px; letter-spacing:.14em; text-transform:uppercase; font-size:12px; color:var(--accent);
+  #liveDesk { margin-top:4px; }
+  #stageLive { background:#05070d; border-radius:18px; overflow:hidden; }
+  #stageLive iframe {
+    display:block; width:100%; aspect-ratio:16/9; min-height:52vw; border:0; background:#05070d;
   }
-  #screens iframe {
-    display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:18px; background:#05070d;
+  #liveFull {
+    min-height:44px; margin-top:10px; padding:0 16px; border:0; border-radius:999px;
+    background:var(--accent); color:var(--accent-ink); font-weight:600;
   }
-  @media (min-width: 960px) {
-    #screens { grid-template-columns:1fr 1fr; }
+  #stageLive:fullscreen, #stageLive:-webkit-full-screen {
+    width:100%; height:100%; border-radius:0; background:#000;
+  }
+  #stageLive:fullscreen iframe, #stageLive:-webkit-full-screen iframe {
+    width:100%; height:100%; min-height:0; aspect-ratio:auto;
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #app[data-view="live"] #chrome,
+    #app[data-view="live"] #pager,
+    #app[data-view="live"] #dock,
+    #app[data-view="live"] #sources,
+    #app[data-view="live"] #live .empty,
+    #app[data-view="live"] #live h2 { display:none; }
+    #app[data-view="live"] #side { padding:8px; }
+    #stageLive iframe { height:calc(100dvh - 64px); min-height:0; aspect-ratio:auto; }
   }
   #dock {
     display:flex; flex:none; background:var(--bar); border-top:1px solid var(--line);
@@ -237,8 +251,10 @@ try {
       <section id="cyber"></section>
       <section id="live">
         <h2>Live</h2>
-        <div id="screens"></div>
-        <p class="empty">YouTube is CNN’s 24-hour desk. Al Jazeera is the English live channel. Both start muted. Tap the player to hear it.</p>
+        <div class="choice" id="liveDesk"></div>
+        <div id="stageLive"><div id="screens"></div></div>
+        <button type="button" id="liveFull">Full screen</button>
+        <p class="empty">One channel at a time. It starts muted. Tap the picture to hear it. Turn the phone sideways for a wider picture.</p>
       </section>
       <p id="sources"></p>
     </aside>
@@ -295,9 +311,16 @@ try {
   try { data = JSON.parse(localStorage.getItem("elohim-monitor-data") || "null"); } catch (e) {}
   var map, layer, marks, timer;
   var LIVE = {
-    youtube: { name: "YouTube · CNN", id: "GotlA1KKWoo" },
-    aljazeera: { name: "Al Jazeera", id: "gCNeDWCI0vo" }
+    youtube: { name: "CNN", id: "GotlA1KKWoo" },
+    aljazeera: { name: "Al Jazeera", id: "gCNeDWCI0vo" },
+    bbc: { name: "BBC", id: "PmmEevogFZg" }
   };
+  var LIVE_ORDER = ["youtube", "aljazeera", "bbc"];
+  var liveChannel = "youtube";
+  try {
+    var savedLive = localStorage.getItem("elohim-live");
+    if (LIVE[savedLive]) liveChannel = savedLive;
+  } catch (e) {}
   if (["map", "news", "live", "markets", "watch"].indexOf(state.view) < 0) state.view = "news";
 
   function save() {
@@ -485,32 +508,51 @@ try {
     paintPager();
     save();
   }
-  function frame(stream) {
-    var src = "https://www.youtube.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1";
-    return '<figure><figcaption>' + esc(stream.name) + '</figcaption><iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></figure>';
-  }
   function paintLive() {
     var root = document.getElementById("screens");
+    var desk = document.getElementById("liveDesk");
     if (!root) return;
     if (state.view !== "live") {
       if (root.dataset.sig) { root.dataset.sig = ""; root.innerHTML = ""; }
       return;
     }
-    var signature = LIVE.youtube.id + "|" + LIVE.aljazeera.id;
+    if (!LIVE[liveChannel]) liveChannel = "youtube";
+    if (desk) {
+      desk.innerHTML = LIVE_ORDER.map(function (key) {
+        return '<button type="button" data-live="' + key + '"' + (key === liveChannel ? ' class="on"' : "") + ">" + esc(LIVE[key].name) + "</button>";
+      }).join("");
+    }
+    var stream = LIVE[liveChannel];
+    var signature = liveChannel + "|" + stream.id;
     if (root.dataset.sig === signature) return;
     root.dataset.sig = signature;
-    root.innerHTML = frame(LIVE.youtube) + frame(LIVE.aljazeera);
+    var src = "https://www.youtube.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1";
+    root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+  }
+  function goFull() {
+    var box = document.getElementById("stageLive");
+    if (!box) return;
+    var on = document.fullscreenElement || document.webkitFullscreenElement;
+    if (on) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document);
+      return;
+    }
+    var req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (req) req.call(box);
   }
   function refreshLiveIds() {
     fetch("https://live-news-api.tk.gg/api/channels", { cache: "no-store" }).then(function (res) {
       if (!res.ok) throw new Error(String(res.status));
       return res.json();
     }).then(function (rows) {
+      var picked = {};
       (rows || []).forEach(function (row) {
         if (!row || !row.videoId || row.liveBroadcastContent !== "live") return;
         var title = String(row.channelTitle || "");
-        if (/^cnn$/i.test(title)) LIVE.youtube.id = row.videoId;
-        if (/al jazeera english/i.test(title)) LIVE.aljazeera.id = row.videoId;
+        if (/^cnn$/i.test(title) && !picked.youtube) { LIVE.youtube.id = row.videoId; picked.youtube = true; }
+        if (/al jazeera english/i.test(title) && !picked.aljazeera) { LIVE.aljazeera.id = row.videoId; picked.aljazeera = true; }
+        if (/^bbc news$/i.test(title) && !picked.bbc) { LIVE.bbc.id = row.videoId; picked.bbc = true; }
       });
       paintLive();
     }).catch(function () {});
@@ -628,6 +670,12 @@ try {
     sheet.hidden = false;
   }
   window.monitorBack = function () {
+    var on = document.fullscreenElement || document.webkitFullscreenElement;
+    if (on) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document);
+      return true;
+    }
     var sheet = document.getElementById("sheet");
     if (!sheet.hidden) { sheet.hidden = true; return true; }
     if (state.query) { state.query = ""; document.getElementById("q").value = ""; render(); return true; }
@@ -651,6 +699,14 @@ try {
     if (map) setTimeout(function () { map.invalidateSize(); }, 40);
   };
   document.getElementById("side").onclick = function (event) {
+    var channel = event.target.closest("[data-live]");
+    if (channel) {
+      liveChannel = channel.getAttribute("data-live");
+      try { localStorage.setItem("elohim-live", liveChannel); } catch (e) {}
+      paintLive();
+      return;
+    }
+    if (event.target.closest("#liveFull")) { goFull(); return; }
     var btn = event.target.closest("[data-lat]");
     if (!btn) return;
     fly(Number(btn.getAttribute("data-lat")), Number(btn.getAttribute("data-lon")));
