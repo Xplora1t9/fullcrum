@@ -1,10 +1,45 @@
 const { app, BrowserWindow, session, shell } = require("electron");
+const http = require("http");
+const fs = require("fs");
 const path = require("path");
 
-// Electron 22 is the last shell that still starts on Windows 8 and 8.1.
-// The same build runs on Windows 10 and Windows 11.
+const root = path.join(__dirname, "../app");
 
-function createWindow() {
+function serve() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      let name = decodeURIComponent(url.pathname);
+      if (name === "/") name = "/index.html";
+      const file = path.normalize(path.join(root, name));
+      if (!file.startsWith(root)) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      fs.readFile(file, (err, data) => {
+        if (err) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const types = {
+          ".html": "text/html; charset=utf-8",
+          ".js": "text/javascript; charset=utf-8",
+          ".css": "text/css; charset=utf-8",
+          ".png": "image/png",
+          ".svg": "image/svg+xml",
+        };
+        res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
+        res.end(data);
+      });
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+}
+
+function createWindow(port) {
+  const origin = "http://127.0.0.1:" + port;
   const win = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -22,25 +57,31 @@ function createWindow() {
     },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) shell.openExternal(url);
+    if (/^https?:/i.test(url) && !url.startsWith(origin)) shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith("file:")) {
-      event.preventDefault();
-      if (/^https?:/i.test(url)) shell.openExternal(url);
-    }
+    if (url.startsWith(origin)) return;
+    event.preventDefault();
+    if (/^https?:/i.test(url)) shell.openExternal(url);
   });
-  win.loadFile(path.join(__dirname, "../app/index.html"));
+  win.loadURL(origin + "/");
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  const filter = { urls: ["*://*.youtube.com/*", "*://*.youtube-nocookie.com/*", "*://*.googlevideo.com/*", "*://*.ytimg.com/*"] };
+  session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+    const headers = details.requestHeaders;
+    headers.Referer = "https://www.youtube.com/";
+    headers.Origin = "https://www.youtube.com";
+    callback({ requestHeaders: headers });
+  });
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const headers = details.responseHeaders || {};
     headers["access-control-allow-origin"] = ["*"];
     callback({ responseHeaders: headers });
   });
-  createWindow();
+  createWindow(await serve());
 });
 
 app.on("window-all-closed", () => {

@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -33,15 +34,37 @@ public class MainActivity extends Activity {
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
-        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(view, true);
         if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
+        view.setWebChromeClient(new android.webkit.WebChromeClient());
         view.addJavascriptInterface(new Bridge(), "Android");
         view.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                if (uri == null || !"appassets.androidplatform.net".equals(uri.getHost())) return null;
+                String path = uri.getPath();
+                if (path == null) return null;
+                if (path.startsWith("/")) path = path.substring(1);
+                if (path.contains("..") || !path.startsWith("www/")) return null;
+                try {
+                    return new android.webkit.WebResourceResponse(mime(path), "utf-8", getAssets().open(path));
+                } catch (Exception ignored) {
+                    return null;
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+                if (request != null && !request.isForMainFrame()) return false;
+                Uri uri = request == null ? null : request.getUrl();
+                if (uri == null) return true;
+                String host = uri.getHost() == null ? "" : uri.getHost();
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-                if ("file".equals(scheme) || "about".equals(scheme)) return false;
+                if ("appassets.androidplatform.net".equals(host)) return false;
                 if ("http".equals(scheme) || "https".equals(scheme)) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
                     return true;
@@ -49,7 +72,16 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        view.loadUrl("file:///android_asset/www/index.html");
+        view.loadUrl("https://appassets.androidplatform.net/www/index.html");
+    }
+
+    private static String mime(String path) {
+        if (path.endsWith(".css")) return "text/css";
+        if (path.endsWith(".js")) return "text/javascript";
+        if (path.endsWith(".svg")) return "image/svg+xml";
+        if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".json")) return "application/json";
+        return "text/html";
     }
 
     private void notifyPager(String title, String link) {
@@ -91,21 +123,10 @@ public class MainActivity extends Activity {
                 notifyPager(safeTitle, safeLink);
             });
         }
-        @JavascriptInterface
-        public void playLive(String id) {
-            if (id == null || !id.matches("[A-Za-z0-9_-]{6,20}")) return;
-            final String safe = id;
-            runOnUiThread(() -> view.loadUrl("https://www.youtube-nocookie.com/embed/" + safe + "?autoplay=1&playsinline=1"));
-        }
     }
 
     @Override
     public void onBackPressed() {
-        String url = view.getUrl();
-        if (url != null && url.contains("youtube")) {
-            view.loadUrl("file:///android_asset/www/index.html");
-            return;
-        }
         view.evaluateJavascript("window.monitorBack&&window.monitorBack()", value -> {
             if ("false".equals(value)) moveTaskToBack(true);
         });
