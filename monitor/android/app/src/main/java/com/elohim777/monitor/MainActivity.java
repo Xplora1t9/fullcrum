@@ -91,10 +91,21 @@ public class MainActivity extends Activity {
                 notifyPager(safeTitle, safeLink);
             });
         }
+        @JavascriptInterface
+        public void playLive(String id) {
+            if (id == null || !id.matches("[A-Za-z0-9_-]{6,20}")) return;
+            final String safe = id;
+            runOnUiThread(() -> view.loadUrl("https://www.youtube-nocookie.com/embed/" + safe + "?autoplay=1&playsinline=1"));
+        }
     }
 
     @Override
     public void onBackPressed() {
+        String url = view.getUrl();
+        if (url != null && url.contains("youtube")) {
+            view.loadUrl("file:///android_asset/www/index.html");
+            return;
+        }
         view.evaluateJavascript("window.monitorBack&&window.monitorBack()", value -> {
             if ("false".equals(value)) moveTaskToBack(true);
         });

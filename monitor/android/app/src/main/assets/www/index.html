@@ -83,8 +83,9 @@ try {
   #status { margin:0; padding:0 14px 8px; color:var(--muted); font-size:13px; }
   #status b { color:var(--accent); font-weight:500; }
   #stage { flex:1; min-height:0; position:relative; }
-  #mapwrap { position:absolute; inset:0; display:none; background:var(--bg); }
-  #map { position:absolute; inset:0; background:var(--bg); }
+  #mapwrap { position:absolute; inset:0; display:none; background:#07111f; }
+  #map, #situation { position:absolute; inset:0; background:#07111f; }
+  #situation { z-index:2; width:100%; height:100%; }
   #side {
     position:absolute; inset:0; display:none; overflow:auto; border-left:0;
     background:var(--bg);
@@ -224,7 +225,7 @@ try {
     </div>
   </aside>
   <div id="stage">
-    <div id="mapwrap"><div id="map"></div></div>
+    <div id="mapwrap"><div id="map"></div><canvas id="situation"></canvas></div>
     <aside id="side">
       <section id="brief"><h2>Brief</h2><p class="empty">Reading the feeds.</p></section>
       <section id="news"></section>
@@ -234,10 +235,7 @@ try {
       <section id="cyber"></section>
       <section id="live">
         <h2>Live</h2>
-        <div class="choice" id="liveDesk">
-          <button type="button" data-live="cnn" class="on">CNN</button>
-          <button type="button" data-live="aljazeera">Al Jazeera</button>
-        </div>
+        <div class="choice" id="liveDesk"></div>
         <div id="screen"></div>
         <p class="empty">One picture, on this page only. Stories stay on News.</p>
       </section>
@@ -295,7 +293,16 @@ try {
   var data = null;
   try { data = JSON.parse(localStorage.getItem("elohim-monitor-data") || "null"); } catch (e) {}
   var map, layer, marks, timer;
-  var LIVE = { cnn: "LcV8KUNlb5M", aljazeera: "rwYxWYcXxDg" };
+  var LIVE = [
+    ["cnn", "CNN", "GotlA1KKWoo"],
+    ["aljazeera", "Al Jazeera", "gCNeDWCI0vo"],
+    ["sky", "Sky News", "53SxFKpbKDE"],
+    ["bloomberg", "Bloomberg", "QB5BNdBFujE"],
+    ["france24", "France 24", "HvZt-nh9sGg"],
+    ["dw", "DW", "LuKwFajn37U"],
+    ["bbc", "BBC", "PmmEevogFZg"],
+    ["alarabiya", "Al Arabiya", "nVpH27Si6lk"]
+  ];
   var liveChannel = "cnn";
   var liveOn = false;
   if (["map", "news", "live", "markets", "watch"].indexOf(state.view) < 0) state.view = "news";
@@ -481,22 +488,82 @@ try {
     var sources = (data && data.sources) || [];
     document.getElementById("sources").textContent = sources.length ? "Sources: " + sources.join(", ") + "." : "";
     paintMap();
+    drawSituation();
     paintLive();
     paintPager();
     save();
   }
+  function liveId(id) {
+    for (var i = 0; i < LIVE.length; i++) if (LIVE[i][0] === id) return LIVE[i];
+    return LIVE[0];
+  }
+  function drawSituation() {
+    var canvas = document.getElementById("situation");
+    var wrap = document.getElementById("mapwrap");
+    if (!canvas || !wrap) return;
+    var w = wrap.clientWidth || 320;
+    var h = wrap.clientHeight || 240;
+    var ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(w * ratio);
+    canvas.height = Math.floor(h * ratio);
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.fillStyle = "#07111f";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(228,197,109,0.14)";
+    for (var lon = -180; lon <= 180; lon += 30) {
+      var x = ((lon + 180) / 360) * w;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    var blob = ((data && data.news) || []).map(function (item) { return item.title; }).join(" \n ");
+    PLACES.forEach(function (p) {
+      var mentions = (blob.match(new RegExp(p[0], "ig")) || []).length;
+      var score = Math.min(100, 20 + mentions * 8);
+      if (/Sudan|Yemen|Syria|Ukraine|Iran|Israel|Myanmar|Congo|Somalia/.test(p[0])) score = Math.max(score, 62);
+      var px = ((p[2] + 180) / 360) * w;
+      var py = ((90 - p[1]) / 180) * h;
+      var t = score / 100;
+      ctx.beginPath();
+      ctx.fillStyle = "rgb(" + Math.round(40 + t * 200) + "," + Math.round(160 - t * 130) + "," + Math.round(70 - t * 40) + ")";
+      ctx.arc(px, py, 7 + score / 14, 0, Math.PI * 2);
+      ctx.fill();
+      if (score >= 60) {
+        ctx.fillStyle = "#f4efe2";
+        ctx.font = "12px Outfit, sans-serif";
+        ctx.fillText(p[0], px + 12, py + 4);
+      }
+    });
+    ((data && data.quakes) || []).forEach(function (q) {
+      if (q.lat == null || q.lon == null) return;
+      var qx = ((q.lon + 180) / 360) * w;
+      var qy = ((90 - q.lat) / 180) * h;
+      ctx.beginPath();
+      ctx.strokeStyle = "#7dd3e0";
+      ctx.lineWidth = 2;
+      ctx.arc(qx, qy, 5 + q.mag, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
   function paintLive() {
     var screen = document.getElementById("screen");
-    if (!screen) return;
-    document.querySelectorAll("#liveDesk button").forEach(function (btn) {
-      btn.classList.toggle("on", btn.getAttribute("data-live") === liveChannel);
-    });
+    var desk = document.getElementById("liveDesk");
+    if (!screen || !desk) return;
+    desk.innerHTML = LIVE.map(function (row) {
+      return '<button type="button" data-live="' + row[0] + '"' + (row[0] === liveChannel ? ' class="on"' : "") + ">" + row[1] + "</button>";
+    }).join("");
+    var current = liveId(liveChannel);
     if (!liveOn) {
-      var name = liveChannel === "cnn" ? "CNN" : "Al Jazeera";
-      screen.innerHTML = '<div class="open"><div><p class="eyebrow">' + name + '</p><b>Live desk</b></div><button type="button" id="livePlay">Play</button></div>';
+      screen.innerHTML = '<div class="open"><div><p class="eyebrow">' + current[1] + '</p><b>Live desk</b></div><button type="button" id="livePlay">Play</button></div>';
       return;
     }
-    screen.innerHTML = '<iframe title="Live news" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen src="https://www.youtube-nocookie.com/embed/' + LIVE[liveChannel] + '?autoplay=1&mute=1&playsinline=1&rel=0"></iframe>';
+    if (location.protocol === "file:" && window.Android && Android.playLive) {
+      Android.playLive(current[2]);
+      liveOn = false;
+      screen.innerHTML = '<div class="open"><div><p class="eyebrow">' + current[1] + '</p><b>Opening the live picture</b></div></div>';
+      return;
+    }
+    screen.innerHTML = '<iframe title="Live news" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen src="https://www.youtube-nocookie.com/embed/' + current[2] + '?autoplay=1&mute=1&playsinline=1&rel=0"></iframe>';
   }
   function alertStory() {
     var rows = (data && data.news) || [];
