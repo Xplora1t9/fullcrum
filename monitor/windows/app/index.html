@@ -106,8 +106,12 @@ try {
   #app[data-view="watch"] #climate,
   #app[data-view="live"] #live { display:block; }
   #pager {
-    display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;
-    margin:0 16px 8px; padding:16px 18px; border:1px solid var(--line); border-radius:16px; background:var(--panel);
+    position:relative; display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;
+    margin:0 16px 8px; padding:16px 40px 16px 18px; border:1px solid var(--line); border-radius:16px; background:var(--panel);
+  }
+  #pagerClose {
+    position:absolute; top:8px; right:8px; width:32px; height:32px; border:0; border-radius:999px;
+    background:transparent; color:var(--muted); font-size:20px; line-height:1;
   }
   #pager[hidden] { display:none !important; }
   #pager strong { display:block; margin-top:4px; font-family:Fraunces, Georgia, serif; font-weight:500; font-size:20px; line-height:1.3; overflow-wrap:anywhere; }
@@ -258,6 +262,7 @@ try {
     <p id="status">Opening the desk.</p>
   </header>
   <aside id="pager" hidden>
+    <button type="button" id="pagerClose" aria-label="Close">×</button>
     <div>
       <p class="eyebrow">Pager</p>
       <strong id="pagerTitle"></strong>
@@ -298,8 +303,6 @@ try {
     <button type="button" data-view="map" class="on">Map</button>
     <button type="button" data-view="news">News</button>
     <button type="button" data-view="live">Live</button>
-    <button type="button" data-view="markets">Markets</button>
-    <button type="button" data-view="watch">Watch</button>
   </nav>
   <div id="channelSheet" hidden>
     <div class="wrap">
@@ -420,7 +423,7 @@ try {
     if (savedLive === "youtube") savedLive = "cnn";
     if (CATALOG.some(function (row) { return row.key === savedLive; })) liveChannel = savedLive;
   } catch (e) {}
-  if (["map", "news", "live", "markets", "watch"].indexOf(state.view) < 0) state.view = "news";
+  if (["map", "news", "live"].indexOf(state.view) < 0) state.view = "news";
 
   function save() {
     localStorage.setItem("elohim-monitor", JSON.stringify({ theme: state.theme, variant: state.variant, view: state.view }));
@@ -766,10 +769,11 @@ try {
     }
     return null;
   }
+  var pagerClosed = false;
   function paintPager() {
     var story = alertStory();
     var bar = document.getElementById("pager");
-    if (!story) { bar.hidden = true; return; }
+    if (pagerClosed || !story) { bar.hidden = true; return; }
     bar.hidden = false;
     document.getElementById("pagerTitle").textContent = story.title;
     document.getElementById("pagerLink").href = story.link;
@@ -861,6 +865,7 @@ try {
   }
   async function load() {
     document.getElementById("status").innerHTML = "<b>Live</b> · Reading the feeds";
+    pagerClosed = false;
     var kept = data;
     var api = null;
     try {
@@ -987,6 +992,10 @@ try {
       } else pullMore();
     }, 160);
   });
+  document.getElementById("pagerClose").onclick = function () {
+    pagerClosed = true;
+    document.getElementById("pager").hidden = true;
+  };
   document.getElementById("pagerSeen").onclick = function () {
     var story = alertStory();
     if (!story) return;
