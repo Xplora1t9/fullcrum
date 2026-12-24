@@ -36,8 +36,8 @@ jobs:
             tag: kitchen-windows
             title: Elohim 777 Kitchen for Windows 8 and 10
           - dir: monitor/windows
-            tag: monitor-windows
-            title: Elohim Monitor for Windows 8 and 10
+            tag: monitor-windows-1.1
+            title: Elohim Monitor 1.1 for Windows 8 and 10
           - dir: pad/windows
             tag: pad-windows
             title: Elohim 777 Pad for Windows 8 and 10
