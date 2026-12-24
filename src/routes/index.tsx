@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Player } from "@/components/player";
+import { WorldMonitor } from "@/components/world-monitor";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+  component: Home,
+});
 
 function Home() {
-  return <Player />;
+  return <WorldMonitor />;
 }
