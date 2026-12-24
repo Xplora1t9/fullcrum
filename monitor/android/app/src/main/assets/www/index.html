@@ -121,10 +121,12 @@ try {
   #stageLive iframe {
     display:block; width:100%; max-width:100%; height:auto; aspect-ratio:16/9; border:0; background:#05070d;
   }
-  #liveFull {
-    min-height:44px; margin-top:10px; padding:0 16px; border:0; border-radius:999px;
-    background:var(--accent); color:var(--accent-ink); font-weight:600;
+  .live-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  #liveFull, #liveMute {
+    min-height:44px; padding:0 16px; border-radius:999px; font-weight:600;
   }
+  #liveFull { border:0; background:var(--accent); color:var(--accent-ink); }
+  #liveMute { border:1px solid var(--line); background:var(--field); color:var(--ink); }
   #stageLive:fullscreen, #stageLive:-webkit-full-screen {
     width:100%; height:100%; border-radius:0; background:#000;
   }
@@ -258,8 +260,11 @@ try {
         <h2>Live</h2>
         <div class="choice" id="liveDesk"></div>
         <div id="stageLive"><div id="screens"></div></div>
-        <button type="button" id="liveFull">Full screen</button>
-        <p class="empty">One channel at a time. It starts muted. Tap the picture to hear it. Turn the phone sideways for a wider picture.</p>
+        <div class="live-actions">
+          <button type="button" id="liveMute">Sound</button>
+          <button type="button" id="liveFull">Full screen</button>
+        </div>
+        <p class="empty">One channel at a time. Tap Sound to hear it, Mute to silence it.</p>
       </section>
       <p id="sources"></p>
     </aside>
@@ -322,6 +327,7 @@ try {
   };
   var LIVE_ORDER = ["youtube", "aljazeera", "bbc"];
   var liveChannel = "youtube";
+  var liveMuted = true;
   try {
     var savedLive = localStorage.getItem("elohim-live");
     if (LIVE[savedLive]) liveChannel = savedLive;
@@ -369,13 +375,14 @@ try {
   }
   function tiles() {
     var light = state.theme === "autumn";
-    return L.tileLayer(light
-      ? "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-      : "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 19
-    });
+    var base = light
+      ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+      : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+    var labels = light
+      ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+      : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+    var credit = { attribution: "Tiles &copy; Esri", maxZoom: 16 };
+    return L.layerGroup([L.tileLayer(base, credit), L.tileLayer(labels, { maxZoom: 16 })]);
   }
   function ensureMap() {
     if (map || !window.L) return;
@@ -531,8 +538,23 @@ try {
     var signature = liveChannel + "|" + stream.id;
     if (root.dataset.sig === signature) return;
     root.dataset.sig = signature;
-    var src = "https://www.youtube.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1";
+    var src = "https://www.youtube.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1";
     root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    var muteBtn = document.getElementById("liveMute");
+    if (muteBtn) muteBtn.textContent = liveMuted ? "Sound" : "Mute";
+    setTimeout(function () { ytCommand(liveMuted ? "mute" : "unMute"); }, 700);
+  }
+  function ytCommand(func) {
+    var frame = document.querySelector("#screens iframe");
+    if (!frame || !frame.contentWindow) return;
+    frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: [] }), "*");
+  }
+  function setMute(muted) {
+    liveMuted = muted;
+    ytCommand(muted ? "mute" : "unMute");
+    if (!muted) ytCommand("playVideo");
+    var muteBtn = document.getElementById("liveMute");
+    if (muteBtn) muteBtn.textContent = muted ? "Sound" : "Mute";
   }
   function goFull() {
     var box = document.getElementById("stageLive");
@@ -712,6 +734,7 @@ try {
       return;
     }
     if (event.target.closest("#liveFull")) { goFull(); return; }
+    if (event.target.closest("#liveMute")) { setMute(!liveMuted); return; }
     var btn = event.target.closest("[data-lat]");
     if (!btn) return;
     fly(Number(btn.getAttribute("data-lat")), Number(btn.getAttribute("data-lon")));
