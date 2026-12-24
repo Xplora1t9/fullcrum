@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Unfollow</title>
+<style>
+  :root {
+    --void: #070d18;
+    --ink: #e8e2d4;
+    --muted: #a39b8c;
+    --gold: #e8a33d;
+    --ember: #c9622b;
+    --cyan: #7dd3e0;
+    --line: rgba(234, 228, 214, 0.14);
+    --glass: rgba(7, 10, 18, 0.78);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--void); color: var(--ink); }
+  body { font: 16px/1.45 "Outfit", "Avenir Next", "Segoe UI", sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .app { max-width: 760px; margin: 0 auto; padding: 28px 18px 128px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 22px; }
+  .kicker { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-family: Palatino, "Iowan Old Style", serif; font-size: 40px; font-weight: 600; letter-spacing: 0.04em; line-height: 1; }
+  .count { margin: 0; color: var(--muted); font-size: 13px; }
+  .panel, .row { background: var(--glass); border: 1px solid var(--line); }
+  .panel { border-radius: 16px; padding: 16px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .modes button, .ghost, .primary { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font-weight: 600; }
+  .modes button.on, .primary { background: var(--gold); color: var(--void); border-color: transparent; }
+  .primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; }
+  label.field { display: block; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+  .token { display: flex; gap: 8px; }
+  input[type="text"], input[type="password"], .search input, select {
+    width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--void); padding: 0 12px;
+  }
+  .note, .error { margin: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .error { color: var(--ember); }
+  .keep { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; color: var(--muted); font-size: 14px; }
+  .keep input { width: 18px; height: 18px; accent-color: var(--gold); }
+  details { color: var(--muted); font-size: 13px; }
+  summary { cursor: pointer; color: var(--cyan); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 4px; }
+  .stats div { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stats b { display: block; font-family: Palatino, serif; font-size: 26px; font-weight: 600; }
+  .stats span { color: var(--muted); font-size: 12px; }
+  .tools { display: flex; gap: 8px; margin: 10px 0; }
+  .search { flex: 1; display: flex; align-items: center; min-width: 0; }
+  .search input { border: 1px solid var(--line); }
+  .tools .ghost { padding: 0 14px; white-space: nowrap; }
+  .filters { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 8px; margin-bottom: 12px; }
+  .filters label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; min-width: 0; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .row { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) 22px; gap: 10px; align-items: center; text-align: left; border-radius: 14px; padding: 10px; }
+  .row.on { border-color: var(--gold); }
+  .avatar, .check { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(125, 211, 224, 0.14); color: var(--gold); font-weight: 600; }
+  .check { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--void); }
+  .check.on { background: var(--gold); border-color: transparent; }
+  .who { min-width: 0; display: flex; flex-direction: column; }
+  .who strong, .who em, .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who em { font-style: normal; color: var(--cyan); font-size: 13px; }
+  .who small { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); padding: 24px 4px; }
+  .bar {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(720px, calc(100% - 24px)); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 10px 10px 16px; border-radius: 16px; border: 1px solid var(--line);
+    background: #121820; color: var(--ink);
+  }
+  .bar .primary, .bar .ghost { width: auto; padding: 0 16px; }
+  .meter { flex: 1; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--gold); }
+  .shade { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: end center; padding: 16px; }
+  .dialog { width: min(440px, 100%); border-radius: 16px; border: 1px solid var(--line); background: #121820; padding: 18px; }
+  .dialog h2 { margin: 0 0 8px; font-family: Palatino, serif; font-size: 28px; }
+  .dialog p { margin: 0; color: var(--muted); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  @media (max-width: 640px) {
+    header, .filters { flex-direction: column; align-items: flex-start; }
+    .filters { display: grid; grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+const LIVE_CAP = 50;
+const DEMO = [
+  ["d1","harborline","Harbor Line","Night shifts and harbor lights.",842,1204],
+  ["d2","paperorchard","Paper Orchard","Print studio. Slow replies.",310,980],
+  ["d3","kilnroom","Kiln Room","Clay, ash, and long fires.",1904,640],
+  ["d4","northledger","North Ledger","Notes from a cold desk.",128,2100],
+  ["d5","vellumco","Vellum Co","Blank books, full queues.",5400,88],
+  ["d6","saltroute","Salt Route","Coastal freight and weather.",76,1500],
+  ["d7","lowlantern","Low Lantern","One lamp, many drafts.",233,890],
+  ["d8","brassindex","Brass Index","Catalogues and quiet rooms.",61,3400],
+  ["d9","ochrestudio","Ochre Studio","Pigment, paper, no DMs.",4102,40],
+  ["d10","tideledger","Tide Ledger","What the water kept.",19,760],
+  ["d11","marrowpress","Marrow Press","Small editions. Late posts.",980,2200],
+  ["d12","cinderfield","Cinder Field","After the burn, the count.",455,455],
+  ["d13","quietmeridian","Quiet Meridian","Maps with the names worn off.",12,6400],
+  ["d14","glasskiln","Glass Kiln","Heat, then clarity.",2701,15],
+  ["d15","woolmarket","Wool Market","Seasonal, not social.",88,300],
+  ["d16","ashwharf","Ash Wharf","Coal, rope, and no replies.",44,1800],
+  ["d17","linenhour","Linen Hour","Cloth counted at dusk.",210,960],
+  ["d18","copperlane","Copper Lane","Wire and late invoices.",67,2400],
+  ["d19","reedhouse","Reed House","Baskets. Rarely online.",390,70],
+  ["d20","nightindex","Night Index","A list that never writes back.",8,5100],
+  ["d21","saltkiln","Salt Kiln","Preserve, then forget.",150,1500],
+  ["d22","paleledger","Pale Ledger","Columns with no names.",33,890],
+  ["d23","ironorchard","Iron Orchard","Tools, not followers.",720,40],
+  ["d24","duskroute","Dusk Route","Left the road years ago.",5,2200]
+].map(([id, username, name, bio, followers, following]) => ({ id, username, name, bio, followers, following }));
+
+const native = !!(window.Elohim && window.Elohim.request);
+const state = {
+  mode: "practice",
+  token: "",
+  showToken: false,
+  scan: null,
+  busy: null,
+  error: "",
+  query: "",
+  sort: "quiet",
+  filter: "all",
+  picked: {},
+  gone: {},
+  confirming: false,
+  progress: { done: 0, total: 0 },
+  cutCount: 0,
+  keepGoing: true,
+  waitUntil: 0,
+  now: Date.now()
+};
+let runId = 0;
+let stop = false;
+
+function esc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+    return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch];
+  });
+}
+
+function formatCount(n) {
+  if (n >= 10000) return Math.round(n / 1000) + "k";
+  return Number(n || 0).toLocaleString("en-US");
+}
+function initials(name) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => (part[0] || "").toUpperCase()).join("") || "?";
+}
+function waitLabel(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+async function xCall(method, path, token) {
+  const url = "https://api.x.com" + path;
+  if (native) {
+    const raw = await window.Elohim.request(method, url, token);
+    return typeof raw === "string" ? JSON.parse(raw) : raw;
+  }
+  const res = await fetch(url, { method, headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+  return {
+    status: res.status,
+    body: await res.text(),
+    remaining: res.headers.get("x-rate-limit-remaining"),
+    reset: res.headers.get("x-rate-limit-reset")
+  };
+}
+function parsed(packet) {
+  try { return packet.body ? JSON.parse(packet.body) : {}; } catch (e) { return {}; }
+}
+function xMessage(packet) {
+  if (packet.error) return packet.error;
+  const body = parsed(packet);
+  const first = body.errors && body.errors[0] && body.errors[0].message;
+  if (packet.status === 401 || packet.status === 403) return "X refused that token. It has to be a user token that can read and change follows, not an app-only key.";
+  if (packet.status === 429) return "X paused this. The rest stay queued.";
+  return first || body.detail || body.title || ("X returned " + packet.status);
+}
+function resetAt(packet) {
+  const reset = Number(packet.reset);
+  return Number.isFinite(reset) && reset > 0 ? reset * 1000 : Date.now() + 15 * 60 * 1000;
+}
+
+async function collect(token, path) {
+  const out = [];
+  let pageToken = "";
+  let truncated = false;
+  for (let page = 0; page < 15; page++) {
+    const query = new URLSearchParams({ max_results: "1000", "user.fields": "username,name,description,public_metrics" });
+    if (pageToken) query.set("pagination_token", pageToken);
+    let packet = await xCall("GET", path + "?" + query.toString(), token);
+    if (packet.status === 400) {
+      query.set("max_results", "100");
+      packet = await xCall("GET", path + "?" + query.toString(), token);
+    }
+    if (packet.status === 429) {
+      if (!out.length) throw new Error(xMessage(packet));
+      truncated = true;
+      break;
+    }
+    if (packet.status < 200 || packet.status >= 300) throw new Error(xMessage(packet));
+    const body = parsed(packet);
+    if (Array.isArray(body.data)) out.push(...body.data);
+    pageToken = body.meta && body.meta.next_token || "";
+    if (!pageToken) return { users: out, truncated };
+  }
+  return { users: out, truncated: true };
+}
+
+async function findList() {
+  state.error = "";
+  state.busy = "scan";
+  state.gone = {};
+  state.picked = {};
+  state.query = "";
+  state.waitUntil = 0;
+  stop = true;
+  render();
+  try {
+    if (state.mode === "practice") {
+      state.scan = {
+        you: { id: "practice", username: "you", name: "Your account" },
+        following: DEMO.length + 9,
+        followers: 9,
+        quiet: DEMO.slice(),
+        truncated: false,
+        note: "Practice list. Nothing on X changes."
+      };
+    } else {
+      if (!native) throw new Error("This browser page cannot call X. Use the phone or Windows app, which makes the call itself.");
+      const me = await xCall("GET", "/2/users/me?user.fields=username,name,public_metrics", state.token);
+      if (me.status < 200 || me.status >= 300) throw new Error(xMessage(me));
+      const meUser = parsed(me).data;
+      if (!meUser || !meUser.id) throw new Error("X did not return your account.");
+      const following = await collect(state.token, "/2/users/" + meUser.id + "/following");
+      const followers = await collect(state.token, "/2/users/" + meUser.id + "/followers");
+      const back = {};
+      followers.users.forEach((user) => { if (user.id) back[user.id] = true; });
+      const quiet = following.users.filter((user) => user.id && user.id !== meUser.id && !back[user.id]).map((user) => ({
+        id: user.id,
+        username: user.username,
+        name: user.name || user.username,
+        bio: String(user.description || "").slice(0, 140),
+        followers: (user.public_metrics && user.public_metrics.followers_count) || 0,
+        following: (user.public_metrics && user.public_metrics.following_count) || 0
+      }));
+      state.scan = {
+        you: { id: meUser.id, username: meUser.username || "you", name: meUser.name || "Your account" },
+        following: following.users.length,
+        followers: followers.users.length,
+        quiet,
+        truncated: following.truncated || followers.truncated,
+        note: "Live list from your X account."
+      };
+      try { sessionStorage.setItem("unfollow-token", state.token); } catch (e) {}
+    }
+    state.cutCount = 0;
+  } catch (err) {
+    state.scan = null;
+    state.error = err && err.message ? err.message : "Could not read follows.";
+  } finally {
+    state.busy = null;
+    render();
+  }
+}
+
+async function unfollowOne(id) {
+  const packet = await xCall("DELETE", "/2/users/" + state.scan.you.id + "/following/" + encodeURIComponent(id), state.token);
+  if (packet.status === 429) return { ok: false, message: "X paused unfollows. The rest stay queued.", retryAt: resetAt(packet) };
+  if (packet.status < 200 || packet.status >= 300) return { ok: false, message: xMessage(packet), retryAt: null };
+  const remaining = packet.remaining == null || packet.remaining === "" ? null : Number(packet.remaining);
+  return { ok: true, remaining: Number.isFinite(remaining) ? remaining : null, resetAt: packet.reset ? Number(packet.reset) * 1000 : null };
+}
+
+async function runQueue(list, alreadyDone) {
+  const id = ++runId;
+  stop = false;
+  state.busy = "cut";
+  state.error = "";
+  state.confirming = false;
+  state.waitUntil = 0;
+  state.progress = { done: 0, total: list.length };
+  const pending = list.slice();
+  let finished = 0;
+  let windowUsed = 0;
+  render();
+  try {
+    while (pending.length && !stop && runId === id) {
+      const account = pending[0];
+      const result = state.mode === "practice" ? (await sleep(30), { ok: true, remaining: null, resetAt: null }) : await unfollowOne(account.id);
+      if (stop || runId !== id) break;
+      if (!result.ok) {
+        state.error = result.message;
+        if (result.retryAt) {
+          state.waitUntil = result.retryAt;
+          if (state.keepGoing) {
+            setTimeout(() => { if (!stop && runId === id) runQueue(pending.slice(), alreadyDone + finished); }, Math.max(1000, result.retryAt - Date.now() + 800));
+          }
+        }
+        break;
+      }
+      pending.shift();
+      state.gone[account.id] = true;
+      state.picked[account.id] = false;
+      finished += 1;
+      windowUsed += 1;
+      state.cutCount = alreadyDone + finished;
+      state.progress = { done: finished, total: list.length };
+      const hitCap = state.mode !== "practice" && (windowUsed >= LIVE_CAP || result.remaining === 0);
+      if (hitCap && pending.length) {
+        const retryAt = result.resetAt && result.resetAt > Date.now() ? result.resetAt : Date.now() + 15 * 60 * 1000;
+        state.waitUntil = retryAt;
+        if (state.keepGoing) {
+          setTimeout(() => { if (!stop && runId === id) runQueue(pending.slice(), alreadyDone + finished); }, Math.max(1000, retryAt - Date.now() + 800));
+        }
+        break;
+      }
+    }
+  } catch (err) {
+    state.error = err && err.message ? err.message : "Unfollow stopped.";
+  } finally {
+    if (runId === id) state.busy = null;
+    render();
+  }
+}
+
+function visibleAccounts() {
+  if (!state.scan) return [];
+  let list = state.scan.quiet.filter((account) => !state.gone[account.id]);
+  if (state.filter === "small") list = list.filter((account) => account.followers < 100);
+  if (state.filter === "lopsided") list = list.filter((account) => account.following >= 200 && account.following >= account.followers * 5);
+  const q = state.query.trim().toLowerCase();
+  if (q) list = list.filter((account) => (account.name + " " + account.username + " " + account.bio).toLowerCase().includes(q));
+  list = list.slice();
+  if (state.sort === "loud") list.sort((a, b) => b.followers - a.followers || a.username.localeCompare(b.username));
+  else if (state.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else list.sort((a, b) => a.followers - b.followers || a.username.localeCompare(b.username));
+  return list;
+}
+
+function render() {
+  const visible = visibleAccounts();
+  const remaining = state.scan ? state.scan.quiet.filter((account) => !state.gone[account.id]) : [];
+  const selected = visible.filter((account) => state.picked[account.id]);
+  const waiting = state.waitUntil > state.now && state.busy !== "cut";
+  const actionCount = selected.length || remaining.length;
+  const actionLabel = selected.length ? "Unfollow " + selected.length + " selected" : "Unfollow all " + remaining.length;
+  const rows = visible.map((account) => {
+    const on = !!state.picked[account.id];
+    return '<button type="button" class="row' + (on ? " on" : "") + '" data-id="' + esc(account.id) + '">' +
+      '<span class="avatar">' + esc(initials(account.name)) + '</span>' +
+      '<span class="who"><strong>' + esc(account.name) + '</strong><em>@' + esc(account.username) + '</em>' +
+      (account.bio ? '<small>' + esc(account.bio) + '</small>' : '') +
+      '<small>' + formatCount(account.followers) + ' followers · follows ' + formatCount(account.following) + '</small></span>' +
+      '<span class="check' + (on ? " on" : "") + '">' + (on ? "✓" : "") + '</span></button>';
+  }).join("");
+  const root = document.getElementById("app");
+  root.innerHTML =
+    '<header><div><p class="kicker">X follows</p><h1>Unfollow</h1></div><p class="count">' + state.cutCount + ' unfollowed</p></header>' +
+    '<section class="panel">' +
+      '<div class="modes"><button type="button" data-mode="practice" class="' + (state.mode === "practice" ? "on" : "") + '">Practice list</button>' +
+      '<button type="button" data-mode="live" class="' + (state.mode === "live" ? "on" : "") + '">My X account</button></div>' +
+      (state.mode === "live"
+        ? '<label class="field" for="token">User access token</label><div class="token"><input id="token" type="' + (state.showToken ? "text" : "password") + '" autocomplete="off" spellcheck="false" placeholder="Paste a user token" value="' + esc(state.token) + '"><button type="button" class="ghost" id="show">' + (state.showToken ? "Hide" : "Show") + '</button></div>' +
+          '<p class="note">' + (native
+            ? "Used only to read your follows and unfollow. Kept in this app, not on a server. X allows " + LIVE_CAP + " unfollows every 15 minutes. A long list continues while this stays open."
+            : "This page can rehearse the list. The phone and Windows apps call X themselves.") + '</p>' +
+          '<details><summary>Where the token comes from</summary><ol><li>In the X developer portal, create an app with OAuth 2.0 user authentication.</li><li>Allow users.read, follows.read, and follows.write.</li><li>Generate a user access token. An app-only key cannot unfollow.</li></ol></details>'
+        : '<p class="note">Sample accounts, so you can try a long unfollow. Your X account is not contacted.</p>') +
+      '<label class="keep"><input id="keep" type="checkbox"' + (state.keepGoing ? " checked" : "") + '> Keep going after each limit</label>' +
+      '<button type="button" class="primary" id="find"' + (state.busy || (state.mode === "live" && state.token.trim().length < 20) ? " disabled" : "") + '>' + (state.busy === "scan" ? "Reading follows…" : "Find who doesn't follow back") + '</button>' +
+      (state.error && state.busy !== "cut" ? '<p class="error">' + esc(state.error) + '</p>' : '') +
+    '</section>' +
+    (state.scan
+      ? '<section class="stats"><div><b>' + formatCount(state.scan.following) + '</b><span>Following</span></div><div><b>' + formatCount(state.scan.followers) + '</b><span>Follow you</span></div><div><b>' + formatCount(remaining.length) + '</b><span>Don\'t follow back</span></div></section>' +
+        '<p class="note">@' + esc(state.scan.you.username) + '. ' + esc(state.scan.note) + (state.scan.truncated ? " The list stopped early because X pages out." : "") + '</p>' +
+        '<div class="tools"><label class="search"><input id="query" placeholder="Search the list" value="' + esc(state.query) + '"></label><button type="button" class="ghost" id="all"' + (!visible.length || state.busy === "cut" ? " disabled" : "") + '>' + (visible.length && visible.every((account) => state.picked[account.id]) ? "Clear" : "Select all") + '</button></div>' +
+        '<div class="filters"><label>Show<select id="filter"><option value="all">Everyone who doesn\'t follow back</option><option value="small">Under 100 followers</option><option value="lopsided">Follows far more than followed</option></select></label>' +
+        '<label>Sort<select id="sort"><option value="quiet">Fewest followers</option><option value="loud">Most followers</option><option value="name">Name</option></select></label></div>' +
+        '<ul>' + (rows || '<li class="empty">No one left on this list.</li>') + '</ul>'
+      : '') +
+    (state.scan && state.busy !== "cut" && actionCount > 0 && !waiting
+      ? '<div class="bar"><span>' + (selected.length ? selected.length + ' selected' : remaining.length + ' don\'t follow back') + '</span><button type="button" class="primary" id="go">Unfollow' + (selected.length ? '' : ' all') + '</button></div>'
+      : '') +
+    (state.busy === "cut"
+      ? '<div class="bar"><span>Unfollowing ' + state.progress.done + ' of ' + state.progress.total + '</span><div class="meter"><i style="width:' + (state.progress.total ? (state.progress.done / state.progress.total) * 100 : 0) + '%"></i></div><button type="button" class="ghost" id="pause">Pause</button></div>'
+      : '') +
+    (waiting
+      ? '<div class="bar"><span>Next batch in ' + waitLabel(state.waitUntil - state.now) + '</span><button type="button" class="ghost" id="pause">Stop</button></div>'
+      : '') +
+    (state.confirming
+      ? '<div class="shade" id="shade"><div class="dialog" role="dialog"><h2>' + esc(actionLabel) + '?</h2><p>' +
+        (state.mode === "live"
+          ? "This removes your follow on X, " + LIVE_CAP + " at a time. " + (state.keepGoing ? "When X pauses, the rest stay queued and continue while this stays open." : "When X pauses, the rest stay queued until you continue.")
+          : "Practice only. These sample accounts leave the list. Your X account is not changed.") +
+        '</p><div class="actions"><button type="button" class="ghost" id="keep-them">Keep them</button><button type="button" class="primary" id="confirm">' + esc(actionLabel) + '</button></div></div></div>'
+      : '');
+  const filter = document.getElementById("filter");
+  const sort = document.getElementById("sort");
+  if (filter) filter.value = state.filter;
+  if (sort) sort.value = state.sort;
+  root.querySelectorAll("[data-mode]").forEach((button) => button.onclick = () => {
+    if (state.busy) return;
+    stop = true;
+    state.mode = button.getAttribute("data-mode");
+    state.scan = null;
+    state.picked = {};
+    state.gone = {};
+    state.error = "";
+    state.confirming = false;
+    state.waitUntil = 0;
+    render();
+  });
+  const token = document.getElementById("token");
+  if (token) token.oninput = () => { state.token = token.value; const find = document.getElementById("find"); if (find) find.disabled = state.busy || state.token.trim().length < 20; };
+  const show = document.getElementById("show");
+  if (show) show.onclick = () => { state.showToken = !state.showToken; render(); };
+  const keep = document.getElementById("keep");
+  if (keep) keep.onchange = () => { state.keepGoing = keep.checked; };
+  const find = document.getElementById("find");
+  if (find) find.onclick = () => findList();
+  const query = document.getElementById("query");
+  if (query) query.oninput = () => { state.query = query.value; render(); const next = document.getElementById("query"); if (next) { next.focus(); next.setSelectionRange(state.query.length, state.query.length); } };
+  if (filter) filter.onchange = () => { state.filter = filter.value; render(); };
+  if (sort) sort.onchange = () => { state.sort = sort.value; render(); };
+  const all = document.getElementById("all");
+  if (all) all.onclick = () => {
+    const on = visible.length && visible.every((account) => state.picked[account.id]);
+    visible.forEach((account) => { state.picked[account.id] = !on; });
+    render();
+  };
+  root.querySelectorAll(".row").forEach((row) => row.onclick = () => {
+    const id = row.getAttribute("data-id");
+    state.picked[id] = !state.picked[id];
+    render();
+  });
+  const go = document.getElementById("go");
+  if (go) go.onclick = () => { state.confirming = true; render(); };
+  const shade = document.getElementById("shade");
+  if (shade) shade.onclick = (event) => { if (event.target === shade) { state.confirming = false; render(); } };
+  const keepThem = document.getElementById("keep-them");
+  if (keepThem) keepThem.onclick = () => { state.confirming = false; render(); };
+  const confirm = document.getElementById("confirm");
+  if (confirm) confirm.onclick = () => {
+    const list = (selected.length ? selected : remaining).slice();
+    if (list.length) runQueue(list, state.cutCount);
+  };
+  const pause = document.getElementById("pause");
+  if (pause) pause.onclick = () => { stop = true; state.waitUntil = 0; state.busy = null; render(); };
+}
+
+window.unfollowBack = function () {
+  if (state.confirming) { state.confirming = false; render(); return true; }
+  if (state.busy === "cut") { stop = true; state.busy = null; render(); return true; }
+  if (state.scan) { state.scan = null; state.gone = {}; state.picked = {}; state.error = ""; render(); return true; }
+  return false;
+};
+
+setInterval(() => {
+  if (state.waitUntil > Date.now()) { state.now = Date.now(); render(); }
+}, 1000);
+try {
+  const stored = sessionStorage.getItem("unfollow-token");
+  if (stored) state.token = stored;
+} catch (e) {}
+render();
+</script>
+</body>
+</html>

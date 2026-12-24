@@ -13,7 +13,7 @@ Elohim apps live in this repository. Phone builds are Android. Windows builds al
 | Monitor | [monitor/android](monitor/android) | [monitor/windows](monitor/windows) | [docs/monitor](docs/monitor/index.html) |
 | Pad | Windows and browser | [pad/windows](pad/windows) | [docs/pad](docs/pad/index.html) |
 | Browser | [browser/android](browser/android) | [browser/windows](browser/windows) | [docs/browser](docs/browser/index.html) |
-| Typewriter | [typewriter/android](typewriter/android) | [typewriter/windows](typewriter/windows) | [docs/typewriter](docs/typewriter/index.html) |
+| Unfollow | [unfollow/android](unfollow/android) | [unfollow/windows](unfollow/windows) | [docs/unfollow](docs/unfollow/index.html) |
 | Cast | [cast/android](cast/android) | [cast/windows](cast/windows) | [docs/cast](docs/cast/index.html) |
 
 Phone APKs are attached to [Releases](https://github.com/Xplora1t9/fullcrum/releases). If a phone already has an older copy and says the app was not installed, remove that old copy once. Later downloads use the same signature and can install over the previous one.

@@ -1,0 +1,56 @@
+name: Unfollow APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "unfollow/android/**"
+      - ".github/workflows/unfollow-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install SDK packages
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SM=$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' | sort | tail -1)
+          yes | "$SM" --licenses >/dev/null || true
+          "$SM" --install "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build debug APK
+        working-directory: unfollow/android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp unfollow/android/app/build/outputs/apk/debug/app-debug.apk elohim777-unfollow.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elohim777-unfollow-apk
+          path: elohim777-unfollow.apk
+
+      - name: Publish release with the APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: unfollow-android-1.0
+          name: Unfollow 1.0 for Android
+          body: |
+            Version 1.0. Unfollow accounts that do not follow you back.
+            Paste a user token. The phone calls X itself. A long list waits out the 50-per-15-minute limit and continues while the app stays open.
+          files: elohim777-unfollow.apk

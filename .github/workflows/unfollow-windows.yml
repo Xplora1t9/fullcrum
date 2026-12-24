@@ -1,0 +1,51 @@
+name: Unfollow Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "unfollow/windows/**"
+      - ".github/workflows/unfollow-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        working-directory: unfollow/windows
+        run: npm install
+
+      - name: Build installer
+        working-directory: unfollow/windows
+        run: npx electron-builder --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Collect installer
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          shopt -s nullglob
+          cp unfollow/windows/dist/*.exe "$RUNNER_TEMP/out/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unfollow-windows-1.0
+          path: ${{ runner.temp }}/out/*.exe
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: unfollow-windows-1.0
+          name: Unfollow 1.0 for Windows
+          files: ${{ runner.temp }}/out/*.exe
