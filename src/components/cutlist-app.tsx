@@ -1,8 +1,26 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Check, Search, UserMinus } from "lucide-react";
-import { scanFollows, unfollowOne, type CutAccount, type ScanResult } from "@/lib/cutlist.functions";
+import { scanFollows, unfollowOne, type CutAccount, type CutResult, type ScanResult } from "@/lib/cutlist.functions";
 
 const LIVE_CAP = 50;
+const QUEUE_KEY = "unfollow-queue";
+const TOKEN_KEY = "unfollow-token";
+
+type SortKey = "quiet" | "loud" | "name";
+type FilterKey = "all" | "small" | "lopsided";
+type Mode = "practice" | "live";
+
+type SavedQueue = {
+  mode: Mode;
+  you: ScanResult["you"];
+  following: number;
+  followers: number;
+  note: string;
+  truncated: boolean;
+  pending: CutAccount[];
+  done: number;
+};
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -14,11 +32,28 @@ function formatCount(n: number) {
   return n.toLocaleString("en-US");
 }
 
-type SortKey = "quiet" | "loud" | "name";
-type FilterKey = "all" | "small" | "lopsided";
+function formatWait(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function readSaved(): SavedQueue | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedQueue;
+    if (!parsed?.pending?.length || !parsed.you?.id) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 export function CutlistApp() {
-  const [mode, setMode] = useState<"practice" | "live">("practice");
+  const [mode, setMode] = useState<Mode>("practice");
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [scan, setScan] = useState<ScanResult | null>(null);
@@ -32,6 +67,45 @@ export function CutlistApp() {
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [cutCount, setCutCount] = useState(0);
+  const [keepGoing, setKeepGoing] = useState(true);
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const stopRef = useRef(false);
+  const runRef = useRef(0);
+
+  useEffect(() => {
+    const saved = readSaved();
+    if (!saved) return;
+    setMode(saved.mode);
+    setCutCount(saved.done);
+    setScan({
+      mode: saved.mode,
+      you: saved.you,
+      following: saved.following,
+      followers: saved.followers,
+      quiet: saved.pending,
+      truncated: saved.truncated,
+      note: saved.note,
+    });
+    try {
+      const stored = sessionStorage.getItem(TOKEN_KEY) || "";
+      if (stored) setToken(stored);
+    } catch {
+      /* tab storage can be blocked */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!waitUntil) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waitUntil]);
+
+  useEffect(() => {
+    return () => {
+      stopRef.current = true;
+    };
+  }, []);
 
   const remaining = useMemo(
     () => (scan?.quiet || []).filter((account) => !gone[account.id]),
@@ -56,9 +130,31 @@ export function CutlistApp() {
   }, [remaining, filter, query, sort]);
 
   const selected = visible.filter((account) => picked[account.id]);
-  const batchSize = mode === "live" ? Math.min(selected.length, LIVE_CAP) : selected.length;
+  const waiting = waitUntil != null && waitUntil > now;
 
-  function switchMode(next: "practice" | "live") {
+  function persist(nextPending: CutAccount[], done: number, source = scan) {
+    if (!source) return;
+    const payload: SavedQueue = {
+      mode: source.mode,
+      you: source.you,
+      following: source.following,
+      followers: source.followers,
+      note: source.note,
+      truncated: source.truncated,
+      pending: nextPending,
+      done,
+    };
+    try {
+      if (nextPending.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(payload));
+      else localStorage.removeItem(QUEUE_KEY);
+    } catch {
+      /* ignore a full or blocked store */
+    }
+  }
+
+  function switchMode(next: Mode) {
+    if (busy) return;
+    stopRef.current = true;
     setMode(next);
     setScan(null);
     setPicked({});
@@ -66,6 +162,12 @@ export function CutlistApp() {
     setQuery("");
     setError("");
     setConfirming(false);
+    setWaitUntil(null);
+    try {
+      localStorage.removeItem(QUEUE_KEY);
+    } catch {
+      /* ignore */
+    }
   }
 
   async function readList() {
@@ -74,9 +176,20 @@ export function CutlistApp() {
     setGone({});
     setPicked({});
     setQuery("");
+    setWaitUntil(null);
+    stopRef.current = true;
     try {
       const result = await scanFollows({ data: { token: mode === "practice" ? "practice" : token } });
       setScan(result);
+      setCutCount(0);
+      persist(result.quiet, 0, result);
+      if (mode === "live") {
+        try {
+          sessionStorage.setItem(TOKEN_KEY, token);
+        } catch {
+          /* ignore */
+        }
+      }
     } catch (err) {
       setScan(null);
       setError(err instanceof Error ? err.message : "Could not read follows.");
@@ -98,48 +211,103 @@ export function CutlistApp() {
     });
   }
 
-  async function cutSelected() {
-    const batch = selected.slice(0, batchSize);
+  function pause() {
+    stopRef.current = true;
+    setWaitUntil(null);
+    setBusy(null);
+  }
+
+  async function runBatch(list: CutAccount[], source: ScanResult, alreadyDone: number) {
+    const runId = runRef.current + 1;
+    runRef.current = runId;
+    stopRef.current = false;
     setConfirming(false);
     setBusy("cut");
     setError("");
-    setProgress({ done: 0, total: batch.length });
+    setWaitUntil(null);
+    setProgress({ done: 0, total: list.length });
     let finished = 0;
+    let windowUsed = 0;
+    const pending = list.slice();
     try {
-      for (const account of batch) {
-        if (mode === "live") {
-          const result = await unfollowOne({
-            data: { token, targetId: account.id, sourceId: scan?.you.id || "" },
+      while (pending.length && !stopRef.current && runRef.current === runId) {
+        const account = pending[0];
+        let result: CutResult;
+        if (source.mode === "live") {
+          result = await unfollowOne({
+            data: { token, targetId: account.id, sourceId: source.you.id },
           });
-          if (!result.ok) {
-            setError(result.message);
-            break;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 700));
         } else {
-          await new Promise((resolve) => setTimeout(resolve, 140));
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          result = { ok: true, remaining: null, resetAt: null };
         }
+        if (stopRef.current || runRef.current !== runId) break;
+        if (!result.ok) {
+          const retryAt = result.retryAt && result.retryAt > Date.now() ? result.retryAt : Date.now() + 15 * 60 * 1000;
+          if (result.retryAt || /paused|limit/i.test(result.message)) {
+            setWaitUntil(retryAt);
+            setError("X paused the queue. The rest stay listed.");
+            persist(pending, alreadyDone + finished, source);
+            if (keepGoing) {
+              window.setTimeout(() => {
+                if (!stopRef.current && runRef.current === runId) void runBatch(pending, source, alreadyDone + finished);
+              }, Math.max(1000, retryAt - Date.now() + 1500));
+            }
+          } else {
+            setError(result.message);
+          }
+          break;
+        }
+        pending.shift();
         finished += 1;
+        windowUsed += 1;
         setGone((current) => ({ ...current, [account.id]: true }));
         setPicked((current) => ({ ...current, [account.id]: false }));
-        setCutCount((count) => count + 1);
-        setProgress({ done: finished, total: batch.length });
+        setCutCount(alreadyDone + finished);
+        setProgress({ done: finished, total: list.length });
+        persist(pending, alreadyDone + finished, source);
+        const hitCap = source.mode === "live" && (windowUsed >= LIVE_CAP || result.remaining === 0);
+        if (hitCap && pending.length) {
+          const retryAt = result.resetAt && result.resetAt > Date.now() ? result.resetAt : Date.now() + 15 * 60 * 1000;
+          setWaitUntil(retryAt);
+          persist(pending, alreadyDone + finished, source);
+          if (keepGoing) {
+            window.setTimeout(() => {
+              if (!stopRef.current && runRef.current === runId) void runBatch(pending, source, alreadyDone + finished);
+            }, Math.max(1000, retryAt - Date.now() + 1500));
+          }
+          break;
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unfollow stopped.");
+      persist(pending, alreadyDone + finished, source);
     } finally {
-      setBusy(null);
+      if (runRef.current === runId) setBusy(null);
     }
   }
+
+  function startCut() {
+    if (!scan) return;
+    const list = (selected.length ? selected : remaining).slice();
+    if (!list.length) return;
+    void runBatch(list, scan, cutCount);
+  }
+
+  const actionCount = selected.length || remaining.length;
+  const actionLabel = selected.length ? `Unfollow ${selected.length} selected` : `Unfollow all ${remaining.length}`;
 
   return (
     <div className="cutlist">
       <header className="cut-top">
         <div>
           <p className="cut-kicker">X follows</p>
-          <h1>Cutlist</h1>
+          <h1>Unfollow</h1>
         </div>
-        <p className="cut-count">{cutCount} unfollowed this session</p>
+        <div className="cut-side">
+          <p className="cut-count">{cutCount} unfollowed</p>
+          <Link to="/monitor">Monitor</Link>
+        </div>
       </header>
 
       <section className="cut-panel">
@@ -169,7 +337,7 @@ export function CutlistApp() {
               </button>
             </div>
             <p className="cut-note">
-              Used only to read your follows and unfollow. It stays in this tab and is not saved. X allows 50 unfollows every 15 minutes.
+              Used only to read your follows and unfollow. Kept in this tab, not on a server. X allows {LIVE_CAP} unfollows every 15 minutes. A long list keeps going on its own when you leave the tab open.
             </p>
             <details className="cut-help">
               <summary>Where the token comes from</summary>
@@ -181,12 +349,16 @@ export function CutlistApp() {
             </details>
           </div>
         ) : (
-          <p className="cut-note">Sample accounts, so you can try the list and the unfollow step. Your X account is not contacted.</p>
+          <p className="cut-note">Sample accounts, so you can try a long unfollow. Your X account is not contacted.</p>
         )}
+        <label className="cut-keep">
+          <input type="checkbox" checked={keepGoing} onChange={(event) => setKeepGoing(event.target.checked)} />
+          Keep going after each limit
+        </label>
         <button type="button" className="primary" disabled={busy !== null || (mode === "live" && token.trim().length < 20)} onClick={readList}>
           {busy === "scan" ? "Reading follows…" : "Find who doesn't follow back"}
         </button>
-        {error ? <p className="cut-error">{error}</p> : null}
+        {error && busy !== "cut" ? <p className="cut-error">{error}</p> : null}
       </section>
 
       {scan ? (
@@ -207,12 +379,12 @@ export function CutlistApp() {
           </section>
           <p className="cut-note cut-inline">
             @{scan.you.username}. {scan.note}
-            {scan.truncated ? " The list stopped early because X pages out." : ""}
+            {scan.truncated ? " The list stopped early because X pages out. Run it again later for the rest." : ""}
           </p>
           <div className="cut-tools">
             <label className="cut-search">
               <Search size={16} aria-hidden />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the quiet list" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the list" />
             </label>
             <button type="button" className="ghost" onClick={selectAll} disabled={!visible.length || busy === "cut"}>
               {visible.length > 0 && visible.every((account) => picked[account.id]) ? "Clear" : "Select all"}
@@ -245,15 +417,12 @@ export function CutlistApp() {
         </>
       ) : null}
 
-      {selected.length > 0 && busy !== "cut" ? (
+      {scan && busy !== "cut" && actionCount > 0 && !waiting ? (
         <div className="cut-bar">
-          <span>
-            {selected.length} selected
-            {mode === "live" && selected.length > LIVE_CAP ? ` · next ${LIVE_CAP}` : ""}
-          </span>
+          <span>{selected.length ? `${selected.length} selected` : `${remaining.length} don't follow back`}</span>
           <button type="button" className="primary" onClick={() => setConfirming(true)}>
             <UserMinus size={16} aria-hidden />
-            Unfollow
+            {selected.length ? "Unfollow" : "Unfollow all"}
           </button>
         </div>
       ) : null}
@@ -266,26 +435,41 @@ export function CutlistApp() {
           <div className="cut-meter" aria-hidden>
             <i style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
           </div>
+          <button type="button" className="ghost" onClick={pause}>
+            Pause
+          </button>
+        </div>
+      ) : null}
+
+      {waiting ? (
+        <div className="cut-bar">
+          <span className="cut-wait">Next batch in {formatWait((waitUntil || 0) - now)}</span>
+          <button type="button" className="ghost" onClick={pause}>
+            Stop
+          </button>
         </div>
       ) : null}
 
       {confirming ? (
         <div className="cut-shade" role="presentation" onClick={() => setConfirming(false)}>
           <div className="cut-dialog" role="dialog" aria-modal="true" aria-labelledby="cut-title" onClick={(event) => event.stopPropagation()}>
-            <h2 id="cut-title">Unfollow {batchSize}?</h2>
+            <h2 id="cut-title">{actionLabel}?</h2>
             <p>
               {mode === "live"
-                ? selected.length > LIVE_CAP
-                  ? `X allows ${LIVE_CAP} unfollows every 15 minutes. This removes the first ${LIVE_CAP}. The rest stay selected so you can continue later.`
-                  : "This removes your follow on X. They are not notified by this app. You can follow them again later from X."
+                ? `This removes your follow on X, ${LIVE_CAP} at a time. ${
+                    keepGoing
+                      ? "When X pauses, the rest stay queued and continue while this tab is open."
+                      : "When X pauses, the rest stay queued until you continue."
+                  } They are not notified by this app.`
                 : "Practice only. These sample accounts leave the list. Your X account is not changed."}
             </p>
+            {error ? <p className="cut-error">{error}</p> : null}
             <div className="cut-dialog-actions">
               <button type="button" className="ghost" onClick={() => setConfirming(false)}>
                 Keep them
               </button>
-              <button type="button" className="primary" onClick={cutSelected}>
-                Unfollow
+              <button type="button" className="primary" onClick={startCut}>
+                {actionLabel}
               </button>
             </div>
           </div>

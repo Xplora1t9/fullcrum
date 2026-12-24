@@ -854,3 +854,39 @@
   }
 }
 
+
+.cut-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.cut-side a {
+  color: var(--color-cyan);
+  font-size: 13px;
+}
+
+.cut-keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.cut-keep input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-gold);
+}
+
+.cut-wait {
+  font-variant-numeric: tabular-nums;
+}
+
+.cut-bar .ghost {
+  width: auto;
+  padding: 0 14px;
+}

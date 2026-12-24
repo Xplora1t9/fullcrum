@@ -1,10 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { WorldMonitor } from "@/components/world-monitor";
+import { CutlistApp } from "@/components/cutlist-app";
 
 export const Route = createFileRoute("/")({
-  component: Home,
+  component: CutlistApp,
 });
-
-function Home() {
-  return <WorldMonitor />;
-}

@@ -1,17 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { CutlistApp } from "@/components/cutlist-app";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/cutlist")({
-  component: CutlistPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/" });
+  },
 });
-
-function CutlistPage() {
-  return (
-    <>
-      <p style={{ margin: "16px 20px 0" }}>
-        <Link to="/">Back to the monitor</Link>
-      </p>
-      <CutlistApp />
-    </>
-  );
-}

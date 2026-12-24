@@ -19,31 +19,51 @@ export type ScanResult = {
   note: string;
 };
 
+export type CutResult =
+  | { ok: true; remaining: number | null; resetAt: number | null }
+  | { ok: false; message: string; retryAt: number | null };
+
 const DEMO_YOU = { id: "practice", username: "you", name: "Your account" };
 
 const DEMO_QUIET: CutAccount[] = [
-  { id: "d1", username: "harborline", name: "Harbor Line", bio: "Night shifts and harbor lights.", followers: 842, following: 1204 },
-  { id: "d2", username: "paperorchard", name: "Paper Orchard", bio: "Print studio. Slow replies.", followers: 310, following: 980 },
-  { id: "d3", username: "kilnroom", name: "Kiln Room", bio: "Clay, ash, and long fires.", followers: 1904, following: 640 },
-  { id: "d4", username: "northledger", name: "North Ledger", bio: "Notes from a cold desk.", followers: 128, following: 2100 },
-  { id: "d5", username: "vellumco", name: "Vellum Co", bio: "Blank books, full queues.", followers: 5400, following: 88 },
-  { id: "d6", username: "saltroute", name: "Salt Route", bio: "Coastal freight and weather.", followers: 76, following: 1500 },
-  { id: "d7", username: "lowlantern", name: "Low Lantern", bio: "One lamp, many drafts.", followers: 233, following: 890 },
-  { id: "d8", username: "brassindex", name: "Brass Index", bio: "Catalogues and quiet rooms.", followers: 61, following: 3400 },
-  { id: "d9", username: "ochrestudio", name: "Ochre Studio", bio: "Pigment, paper, no DMs.", followers: 4102, following: 40 },
-  { id: "d10", username: "tideledger", name: "Tide Ledger", bio: "What the water kept.", followers: 19, following: 760 },
-  { id: "d11", username: "marrowpress", name: "Marrow Press", bio: "Small editions. Late posts.", followers: 980, following: 2200 },
-  { id: "d12", username: "cinderfield", name: "Cinder Field", bio: "After the burn, the count.", followers: 455, following: 455 },
-  { id: "d13", username: "quietmeridian", name: "Quiet Meridian", bio: "Maps with the names worn off.", followers: 12, following: 6400 },
-  { id: "d14", username: "glasskiln", name: "Glass Kiln", bio: "Heat, then clarity.", followers: 2701, following: 15 },
-  { id: "d15", username: "woolmarket", name: "Wool Market", bio: "Seasonal, not social.", followers: 88, following: 300 },
-];
+  ["harborline", "Harbor Line", "Night shifts and harbor lights.", 842, 1204],
+  ["paperorchard", "Paper Orchard", "Print studio. Slow replies.", 310, 980],
+  ["kilnroom", "Kiln Room", "Clay, ash, and long fires.", 1904, 640],
+  ["northledger", "North Ledger", "Notes from a cold desk.", 128, 2100],
+  ["vellumco", "Vellum Co", "Blank books, full queues.", 5400, 88],
+  ["saltroute", "Salt Route", "Coastal freight and weather.", 76, 1500],
+  ["lowlantern", "Low Lantern", "One lamp, many drafts.", 233, 890],
+  ["brassindex", "Brass Index", "Catalogues and quiet rooms.", 61, 3400],
+  ["ochrestudio", "Ochre Studio", "Pigment, paper, no DMs.", 4102, 40],
+  ["tideledger", "Tide Ledger", "What the water kept.", 19, 760],
+  ["marrowpress", "Marrow Press", "Small editions. Late posts.", 980, 2200],
+  ["cinderfield", "Cinder Field", "After the burn, the count.", 455, 455],
+  ["quietmeridian", "Quiet Meridian", "Maps with the names worn off.", 12, 6400],
+  ["glasskiln", "Glass Kiln", "Heat, then clarity.", 2701, 15],
+  ["woolmarket", "Wool Market", "Seasonal, not social.", 88, 300],
+  ["ashwharf", "Ash Wharf", "Coal, rope, and no replies.", 44, 1800],
+  ["linenhour", "Linen Hour", "Cloth counted at dusk.", 210, 960],
+  ["copperlane", "Copper Lane", "Wire and late invoices.", 67, 2400],
+  ["reedhouse", "Reed House", "Baskets. Rarely online.", 390, 70],
+  ["nightindex", "Night Index", "A list that never writes back.", 8, 5100],
+  ["saltkiln", "Salt Kiln", "Preserve, then forget.", 150, 1500],
+  ["paleledger", "Pale Ledger", "Columns with no names.", 33, 890],
+  ["ironorchard", "Iron Orchard", "Tools, not followers.", 720, 40],
+  ["duskroute", "Dusk Route", "Left the road years ago.", 5, 2200],
+].map(([username, name, bio, followers, following], index) => ({
+  id: `d${index + 1}`,
+  username: String(username),
+  name: String(name),
+  bio: String(bio),
+  followers: Number(followers),
+  following: Number(following),
+}));
 
 function practiceScan(): ScanResult {
   return {
     mode: "practice",
     you: DEMO_YOU,
-    following: 24,
+    following: DEMO_QUIET.length + 9,
     followers: 9,
     quiet: DEMO_QUIET,
     truncated: false,
@@ -59,8 +79,9 @@ type XUser = {
   public_metrics?: { followers_count?: number; following_count?: number };
 };
 
-async function xFetch(token: string, path: string) {
+async function xFetch(token: string, path: string, method = "GET") {
   const res = await fetch(`https://api.x.com${path}`, {
+    method,
     headers: { Authorization: `Bearer ${token}` },
   });
   const text = await res.text();
@@ -73,6 +94,17 @@ async function xFetch(token: string, path: string) {
   return { res, body };
 }
 
+function rateStamp(res: Response) {
+  const remainingRaw = res.headers.get("x-rate-limit-remaining");
+  const resetRaw = res.headers.get("x-rate-limit-reset");
+  const resetSec = resetRaw ? Number(resetRaw) : NaN;
+  const remaining = remainingRaw != null && remainingRaw !== "" ? Number(remainingRaw) : null;
+  return {
+    remaining: remaining != null && Number.isFinite(remaining) ? remaining : null,
+    resetAt: Number.isFinite(resetSec) ? resetSec * 1000 : null,
+  };
+}
+
 function xMessage(status: number, body: unknown) {
   const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const detail = typeof record.detail === "string" ? record.detail : "";
@@ -82,7 +114,7 @@ function xMessage(status: number, body: unknown) {
   if (status === 401 || status === 403) {
     return "X refused that token. It has to be a user token with permission to read and change follows, not an app-only key.";
   }
-  if (status === 429) return "X paused this. Wait about 15 minutes, then continue.";
+  if (status === 429) return "X paused this. The queue will continue when the limit lifts.";
   return first || detail || title || `X returned ${status}.`;
 }
 
@@ -90,7 +122,7 @@ async function collect(token: string, path: string) {
   const out: XUser[] = [];
   let pagination = "";
   let truncated = false;
-  for (let page = 0; page < 8; page++) {
+  for (let page = 0; page < 15; page++) {
     const query = new URLSearchParams({
       max_results: "1000",
       "user.fields": "username,name,description,public_metrics",
@@ -102,6 +134,11 @@ async function collect(token: string, path: string) {
       const retry = await xFetch(token, `${path}?${query.toString()}`);
       res = retry.res;
       body = retry.body;
+    }
+    if (res.status === 429) {
+      if (!out.length) throw new Error(xMessage(res.status, body));
+      truncated = true;
+      break;
     }
     if (!res.ok) throw new Error(xMessage(res.status, body));
     const record = body && typeof body === "object" ? (body as { data?: XUser[]; meta?: { next_token?: string } }) : {};
@@ -170,28 +207,21 @@ export const unfollowOne = createServerFn({ method: "POST" })
     targetId: String(input?.targetId || "").trim(),
     sourceId: String(input?.sourceId || "").trim(),
   }))
-  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; message: string }> => {
-    if (!data.targetId) return { ok: false, message: "Missing account." };
-    if (!data.token || data.token === "practice") return { ok: true };
+  .handler(async ({ data }): Promise<CutResult> => {
+    if (!data.targetId) return { ok: false, message: "Missing account.", retryAt: null };
+    if (!data.token || data.token === "practice") return { ok: true, remaining: null, resetAt: null };
     let sourceId = /^[0-9]{1,19}$/.test(data.sourceId) ? data.sourceId : "";
     if (!sourceId) {
       const me = await xFetch(data.token, "/2/users/me");
-      if (!me.res.ok) return { ok: false, message: xMessage(me.res.status, me.body) };
+      if (!me.res.ok) return { ok: false, message: xMessage(me.res.status, me.body), retryAt: rateStamp(me.res).resetAt };
       sourceId = (me.body as { data?: { id?: string } })?.data?.id || "";
     }
-    if (!sourceId) return { ok: false, message: "X did not return your account." };
-    const cut = await fetch(`https://api.x.com/2/users/${sourceId}/following/${encodeURIComponent(data.targetId)}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${data.token}` },
-    });
-    const text = await cut.text();
-    let body: unknown = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = null;
+    if (!sourceId) return { ok: false, message: "X did not return your account.", retryAt: null };
+    const cut = await xFetch(data.token, `/2/users/${sourceId}/following/${encodeURIComponent(data.targetId)}`, "DELETE");
+    const stamp = rateStamp(cut.res);
+    if (cut.res.status === 429) {
+      return { ok: false, message: "X paused unfollows. The rest stay queued.", retryAt: stamp.resetAt };
     }
-    if (cut.status === 429) return { ok: false, message: "X paused unfollows. Wait about 15 minutes, then continue with whoever is left." };
-    if (!cut.ok) return { ok: false, message: xMessage(cut.status, body) };
-    return { ok: true };
+    if (!cut.res.ok) return { ok: false, message: xMessage(cut.res.status, cut.body), retryAt: null };
+    return { ok: true, remaining: stamp.remaining, resetAt: stamp.resetAt };
   });
