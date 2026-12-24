@@ -40,7 +40,8 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(false);
+        settings.setLoadWithOverviewMode(true);
+        settings.setTextZoom(100);
         settings.setSupportZoom(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         CookieManager cookies = CookieManager.getInstance();
