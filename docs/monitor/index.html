@@ -122,11 +122,11 @@ try {
     display:block; width:100%; max-width:100%; height:auto; aspect-ratio:16/9; border:0; background:#05070d;
   }
   .live-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  #liveFull, #liveMute {
+  #liveFull, #liveMute, #manageChannels {
     min-height:44px; padding:0 16px; border-radius:999px; font-weight:600;
   }
   #liveFull { border:0; background:var(--accent); color:var(--accent-ink); }
-  #liveMute { border:1px solid var(--line); background:var(--field); color:var(--ink); }
+  #liveMute, #manageChannels { border:1px solid var(--line); background:var(--field); color:var(--ink); }
   #stageLive:fullscreen, #stageLive:-webkit-full-screen {
     width:100%; height:100%; border-radius:0; background:#000;
   }
@@ -207,7 +207,28 @@ try {
   .quake, .flare { background:transparent !important; border:0 !important; }
   .quake i, .flare i { display:block; width:100%; height:100%; border-radius:50%; background:var(--accent); }
   .quake i { box-shadow:0 0 0 5px rgba(228,197,109,.28); }
-  .flare i { border-radius:2px; transform:rotate(45deg) scale(.72); }
+  .flare i { border-radius:2px; transform:rotate(45deg) scale(.72); background:#ff9f43; }
+  .pin i { display:block; width:100%; height:100%; border-radius:50%; box-shadow:0 0 0 4px rgba(0,0,0,.35); }
+  #legend {
+    position:absolute; z-index:500; left:10px; bottom:22px; display:flex; flex-direction:column; gap:4px;
+    padding:8px 10px; border-radius:12px; background:rgba(8,16,32,.9); border:1px solid var(--line); font-size:12px;
+  }
+  #legend button { display:flex; align-items:center; gap:8px; border:0; background:transparent; color:var(--ink); min-height:28px; padding:0; }
+  #legend button.off { opacity:.4; }
+  #legend i { width:10px; height:10px; border-radius:50%; flex:none; }
+  #channelSheet {
+    position:fixed; inset:0; z-index:45; background:rgba(4,8,16,.72); overflow:auto;
+  }
+  #channelSheet .wrap { max-width:640px; margin:0 auto; padding:22px 16px 48px; }
+  #channelSheet article { margin:0 0 16px; }
+  #channelSheet h2 { margin:16px 0 8px; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); }
+  .channel {
+    display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px;
+    margin:0 0 8px; padding:0 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--ink);
+  }
+  .channel.on { border-color:var(--accent); }
+  .channel b { font-weight:500; }
+  .channel span { color:var(--muted); font-size:13px; }
   .empty { color:var(--muted); margin:8px 0; }
   @media (max-width: 840px) {
     #side { padding:18px 16px 32px; }
@@ -248,7 +269,10 @@ try {
     </div>
   </aside>
   <div id="stage">
-    <div id="mapwrap"><div id="map"></div></div>
+    <div id="mapwrap">
+      <div id="map"></div>
+      <div id="legend"></div>
+    </div>
     <aside id="side">
       <section id="brief"><h2>Brief</h2><p class="empty">Reading the feeds.</p></section>
       <section id="news"></section>
@@ -263,6 +287,7 @@ try {
         <div class="live-actions">
           <button type="button" id="liveMute">Sound</button>
           <button type="button" id="liveFull">Full screen</button>
+          <button type="button" id="manageChannels">Channels</button>
         </div>
         <p class="empty">One channel at a time. Tap Sound to hear it, Mute to silence it.</p>
       </section>
@@ -276,6 +301,15 @@ try {
     <button type="button" data-view="markets">Markets</button>
     <button type="button" data-view="watch">Watch</button>
   </nav>
+  <div id="channelSheet" hidden>
+    <div class="wrap">
+      <p class="eyebrow">Live</p>
+      <h1 style="font-family:Fraunces, Georgia, serif;font-weight:500;font-size:40px;line-height:.95;margin:0 0 8px">Channels</h1>
+      <p class="empty">Turn on the desks you want on the Live row. Only one plays at a time.</p>
+      <div id="channelList"></div>
+      <button type="button" id="closeChannels" style="min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:600">Done</button>
+    </div>
+  </div>
   <div id="sheet" hidden>
     <div class="wrap">
       <p class="eyebrow">Elohim 777</p>
@@ -307,9 +341,19 @@ try {
     ["Saudi Arabia", 24, 45], ["United Arab Emirates", 24, 54], ["India", 21, 78], ["China", 35, 104],
     ["Japan", 36, 138], ["South Korea", 36, 128], ["Australia", -25, 134], ["Indonesia", -2, 118],
     ["Turkey", 39, 35], ["Syria", 35, 38], ["Lebanon", 33.9, 35.9], ["Sudan", 15, 30],
-    ["Ethiopia", 9, 40], ["Congo", -2.9, 23.6], ["Pakistan", 30, 69], ["Taiwan", 23.7, 121]
+    ["Ethiopia", 9, 40], ["Congo", -2.9, 23.6], ["Pakistan", 30, 69], ["Taiwan", 23.7, 121],
+    ["Gaza", 31.4, 34.4], ["Yemen", 15.6, 48.5], ["Iraq", 33, 44], ["Afghanistan", 33.9, 67.7],
+    ["Myanmar", 21, 96], ["Philippines", 12.9, 121.8], ["Venezuela", 8, -66], ["Poland", 52, 19],
+    ["Italy", 43, 12], ["Libya", 27, 17], ["Somalia", 6, 46], ["Korea", 37, 127]
   ];
   var GRIM = /war|kill|dead|death|crash|attack|missile|bomb|murder|shoot|disaster|earthquake|flood|cyclone|hurricane/i;
+  var TOPICS = [
+    ["conflict", "Conflict", /war|attack|missile|strike|bomb|troop|ceasefire|killed|invasion|airstrike/i, "#e23b2f"],
+    ["disaster", "Disaster", /flood|cyclone|hurricane|earthquake|wildfire|landslide|storm/i, "#ff9f43"],
+    ["markets", "Markets", /oil|market|stock|inflation|tariff|opec|bank|shares|gold/i, "#3ddc97"],
+    ["politics", "Politics", /election|president|minister|parliament|vote|sanction|court/i, "#7aa2ff"]
+  ];
+  var LAYERS = { conflict: true, disaster: true, markets: true, politics: true, quake: true };
 
   var state = { theme: "lapis", variant: "world", view: "news", query: "" };
   try { Object.assign(state, JSON.parse(localStorage.getItem("elohim-monitor") || "{}")); } catch (e) {}
@@ -319,18 +363,62 @@ try {
 
   var data = null;
   try { data = JSON.parse(localStorage.getItem("elohim-monitor-data") || "null"); } catch (e) {}
-  var map, layer, marks, timer;
-  var LIVE = {
-    youtube: { name: "CNN", id: "GotlA1KKWoo" },
-    aljazeera: { name: "Al Jazeera", id: "gCNeDWCI0vo" },
-    bbc: { name: "BBC", id: "PmmEevogFZg" }
-  };
-  var LIVE_ORDER = ["youtube", "aljazeera", "bbc"];
-  var liveChannel = "youtube";
+  var map, layer, marks, mapTheme, timer;
+  var CATALOG = [
+    { key: "cnn", name: "CNN", region: "North America", id: "GotlA1KKWoo", match: /^cnn$/i },
+    { key: "aljazeera", name: "Al Jazeera", region: "Middle East", id: "gCNeDWCI0vo", match: /al jazeera english/i },
+    { key: "bbc", name: "BBC", region: "Europe", id: "PmmEevogFZg", match: /^bbc news$/i },
+    { key: "sky", name: "Sky News", region: "Europe", id: "53SxFKpbKDE", match: /^sky news$/i },
+    { key: "bloomberg", name: "Bloomberg", region: "North America", id: "QB5BNdBFujE", match: /bloomberg television/i },
+    { key: "france24", name: "France 24", region: "Europe", id: "HvZt-nh9sGg", match: /france 24 english/i },
+    { key: "dw", name: "DW", region: "Europe", id: "LuKwFajn37U", match: /^dw news$/i },
+    { key: "ap", name: "AP", region: "North America", id: "U8La1qv4UOk", match: /^associated press$/i },
+    { key: "abc", name: "ABC News", region: "North America", id: "KQhNZQ_Uag8", match: /^abc news$/i },
+    { key: "nbc", name: "NBC News", region: "North America", id: "GjyqH4l9f0o", match: /^nbc news$/i },
+    { key: "fox", name: "LiveNOW", region: "North America", id: "C96oohpWBGw", match: /livenow from fox/i },
+    { key: "nhk", name: "NHK", region: "Asia", id: "IimtbuqYIE8", match: /nhk world/i },
+    { key: "cna", name: "CNA", region: "Asia", id: "-PWMxjBgr0k", match: /^cna$/i },
+    { key: "gbnews", name: "GB News", region: "Europe", id: "EDbWwVR7i9Q", match: /^gbnews$/i }
+  ];
+  var enabled = ["cnn", "aljazeera", "bbc", "sky", "france24", "dw"];
+  try {
+    var savedChannels = JSON.parse(localStorage.getItem("elohim-channels") || "null");
+    if (Array.isArray(savedChannels) && savedChannels.length) enabled = savedChannels.filter(function (key) {
+      return CATALOG.some(function (row) { return row.key === key; });
+    });
+  } catch (e) {}
+  var liveChannel = "cnn";
   var liveMuted = true;
+  var newsTopic = "all";
+  var newsLimit = 16;
+  var feedAt = 0;
+  var pulling = false;
+  var FEEDS = [
+    ["https://feeds.bbci.co.uk/news/world/rss.xml", "BBC World", "world"],
+    ["https://www.aljazeera.com/xml/rss/all.xml", "Al Jazeera", "world"],
+    ["https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en", "World wires", "world"],
+    ["https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", "Top stories", "world"],
+    ["https://news.google.com/rss/search?q=Ukraine+OR+Russia+when:2d&hl=en-US&gl=US&ceid=US:en", "Europe desk", "world"],
+    ["https://news.google.com/rss/search?q=Gaza+OR+Israel+OR+Iran+when:2d&hl=en-US&gl=US&ceid=US:en", "Middle East", "world"],
+    ["https://news.google.com/rss/search?q=Africa+when:2d&hl=en-US&gl=US&ceid=US:en", "Africa", "world"],
+    ["https://news.google.com/rss/search?q=China+OR+Taiwan+when:2d&hl=en-US&gl=US&ceid=US:en", "Asia", "world"],
+    ["https://feeds.bbci.co.uk/news/business/rss.xml", "BBC Business", "finance"],
+    ["https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en", "Markets", "finance"],
+    ["https://news.google.com/rss/search?q=oil+OR+OPEC+OR+gold+when:2d&hl=en-US&gl=US&ceid=US:en", "Commodities", "finance"],
+    ["https://feeds.bbci.co.uk/news/technology/rss.xml", "BBC Tech", "tech"],
+    ["https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en", "Technology", "tech"],
+    ["https://www.bleepingcomputer.com/feed/", "BleepingComputer", "cyber"],
+    ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "BBC Science", "science"],
+    ["https://news.google.com/rss/search?q=climate+OR+hurricane+OR+flood+when:3d&hl=en-US&gl=US&ceid=US:en", "Climate", "science"],
+    ["https://www.theguardian.com/world/rss", "Guardian", "world"],
+    ["https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "New York Times", "world"],
+    ["https://www.france24.com/en/rss", "France 24", "world"],
+    ["https://feeds.skynews.com/feeds/rss/world.xml", "Sky News", "world"]
+  ];
   try {
     var savedLive = localStorage.getItem("elohim-live");
-    if (LIVE[savedLive]) liveChannel = savedLive;
+    if (savedLive === "youtube") savedLive = "cnn";
+    if (CATALOG.some(function (row) { return row.key === savedLive; })) liveChannel = savedLive;
   } catch (e) {}
   if (["map", "news", "live", "markets", "watch"].indexOf(state.view) < 0) state.view = "news";
 
@@ -388,16 +476,54 @@ try {
     if (map || !window.L) return;
     map = L.map("map", { worldCopyJump: true, zoomControl: true }).setView([18, 8], 2);
     layer = tiles().addTo(map);
+    mapTheme = state.theme;
     setTimeout(function () { map.invalidateSize(); }, 60);
+  }
+  function topicOf(title) {
+    for (var i = 0; i < TOPICS.length; i++) {
+      if (TOPICS[i][2].test(title)) return TOPICS[i][0];
+    }
+    return "";
+  }
+  function placeHeat() {
+    var news = (data && data.news) || [];
+    return PLACES.map(function (place) {
+      var name = place[0];
+      var re = new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+      var hits = news.filter(function (item) { return re.test(item.title); });
+      if (!hits.length) return null;
+      var topic = "politics";
+      hits.forEach(function (item) {
+        var next = topicOf(item.title);
+        if (next === "conflict" || (topic !== "conflict" && next)) topic = next || topic;
+      });
+      return { name: name, lat: place[1], lon: place[2], n: hits.length, topic: topic, title: hits[0].title, link: hits[0].link };
+    }).filter(Boolean).sort(function (a, b) { return b.n - a.n; }).slice(0, 14);
+  }
+  function paintLegend() {
+    var rows = [
+      ["conflict", "Conflict", "#e23b2f"],
+      ["disaster", "Disaster", "#ff9f43"],
+      ["markets", "Markets", "#3ddc97"],
+      ["politics", "Politics", "#7aa2ff"],
+      ["quake", "Quake", "#e4c56d"]
+    ];
+    document.getElementById("legend").innerHTML = rows.map(function (row) {
+      return '<button type="button" data-layer="' + row[0] + '"' + (LAYERS[row[0]] ? "" : ' class="off"') + '><i style="background:' + row[2] + '"></i>' + row[1] + "</button>";
+    }).join("");
   }
   function paintMap() {
     ensureMap();
+    paintLegend();
     if (!map || !data) return;
-    if (layer) map.removeLayer(layer);
-    layer = tiles().addTo(map);
+    if (!layer || mapTheme !== state.theme) {
+      if (layer) map.removeLayer(layer);
+      layer = tiles().addTo(map);
+      mapTheme = state.theme;
+    }
     if (marks) map.removeLayer(marks);
     marks = L.layerGroup().addTo(map);
-    (data.quakes || []).forEach(function (q) {
+    if (LAYERS.quake) (data.quakes || []).forEach(function (q) {
       var size = Math.max(12, Math.min(28, q.mag * 3));
       var marker = L.marker([q.lat, q.lon], {
         icon: L.divIcon({ className: "quake", html: "<i></i>", iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
@@ -405,8 +531,18 @@ try {
       marker.bindPopup("<b>M" + esc(Number(q.mag).toFixed(1)) + "</b><br>" + esc(q.place) + (q.url ? "<br><a href='" + esc(q.url) + "' target='_blank' rel='noopener'>USGS</a>" : ""));
       marker.addTo(marks);
     });
+    placeHeat().forEach(function (place) {
+      if (!LAYERS[place.topic]) return;
+      var color = "#7aa2ff";
+      TOPICS.forEach(function (topic) { if (topic[0] === place.topic) color = topic[3]; });
+      var marker = L.marker([place.lat, place.lon], {
+        icon: L.divIcon({ className: "pin", html: '<i style="background:' + color + '"></i>', iconSize: [14, 14], iconAnchor: [7, 7] })
+      });
+      marker.bindPopup("<b>" + esc(place.name) + "</b> · " + esc(place.topic) + "<br>" + esc(place.title) + (place.link ? "<br><a href='" + esc(place.link) + "' target='_blank' rel='noopener'>Open</a>" : ""));
+      marker.addTo(marks);
+    });
     (data.disasters || []).forEach(function (d) {
-      if (d.lat == null || d.lon == null) return;
+      if (!LAYERS.disaster || d.lat == null || d.lon == null) return;
       var marker = L.marker([d.lat, d.lon], {
         icon: L.divIcon({ className: "flare", html: "<i></i>", iconSize: [16, 16], iconAnchor: [8, 8] })
       });
@@ -423,11 +559,12 @@ try {
     var rows = (data && data.news) || [];
     rows = rows.filter(function (item) { return matchQuery(item.title + " " + item.source); });
     var v = state.variant;
-    if (v === "tech") return rows.filter(function (item) { return item.desk === "tech" || item.desk === "cyber"; });
-    if (v === "finance" || v === "commodity") return rows.filter(function (item) { return item.desk === "finance"; });
-    if (v === "energy") return rows.filter(function (item) { return /energy|oil|gas|power|climate|solar|grid|opec/i.test(item.title) || item.desk === "science"; });
-    if (v === "happy") return rows.filter(function (item) { return !GRIM.test(item.title); });
-    return rows.filter(function (item) { return item.desk === "world" || item.desk === "science"; });
+    if (v === "happy") rows = rows.filter(function (item) { return !GRIM.test(item.title); });
+    else if (v === "tech") rows = rows.filter(function (item) { return item.desk === "tech" || item.desk === "cyber"; });
+    else if (v === "finance" || v === "commodity") rows = rows.filter(function (item) { return item.desk === "finance"; });
+    else if (v === "energy") rows = rows.filter(function (item) { return /energy|oil|gas|power|climate|solar|grid|opec/i.test(item.title) || item.desk === "science"; });
+    if (newsTopic !== "all") rows = rows.filter(function (item) { return topicOf(item.title) === newsTopic; });
+    return rows;
   }
   function cyberFor() {
     return ((data && data.news) || []).filter(function (item) {
@@ -461,7 +598,11 @@ try {
     var top = (data.quakes || [])[0];
     var sp = (data.markets || []).filter(function (m) { return m.symbol === "^GSPC"; })[0];
     var parts = [];
-    parts.push(headlines.length ? headlines.length + " headlines on the " + state.variant + " desk." : "The " + state.variant + " desk is quiet.");
+    var loud = TOPICS.map(function (topic) {
+      return { name: topic[1], n: headlines.filter(function (item) { return topic[2].test(item.title); }).length };
+    }).sort(function (a, b) { return b.n - a.n; })[0];
+    parts.push(headlines.length ? headlines.length + " stories loaded. Scroll for the next wires." : "The wires are still coming in.");
+    if (loud && loud.n) parts.push(loud.name + " is the loudest topic.");
     if (top) parts.push("Largest listed quake is M" + top.mag.toFixed(1) + " " + top.place + ".");
     if (sp) parts.push("S&P 500 is " + money(sp.price) + " (" + pct(sp.change) + ").");
     if (state.variant === "happy") parts.push("Grim headlines are set aside on this desk.");
@@ -469,6 +610,20 @@ try {
   }
   function card(item) {
     return '<a class="card" href="' + esc(item.link) + '" target="_blank" rel="noopener"><span class="meta"><span>' + esc(item.source || "Desk") + "</span><span>" + esc(when(item.date)) + '</span></span><b>' + esc(item.title) + "</b></a>";
+  }
+  function paintNews() {
+    var rows = newsFor();
+    var shown = rows.slice(0, newsLimit);
+    var topics = [["all", "All"]].concat(TOPICS.map(function (topic) { return [topic[0], topic[1]]; }));
+    var chips = '<div class="choice">' + topics.map(function (topic) {
+      return '<button type="button" data-topic="' + topic[0] + '"' + (newsTopic === topic[0] ? ' class="on"' : "") + ">" + topic[1] + "</button>";
+    }).join("") + "</div>";
+    var tail = "";
+    if (!shown.length && pulling) tail = '<p class="empty">Reading the next wires.</p>';
+    else if (!shown.length) tail = '<p class="empty">No headlines for this desk yet.</p>';
+    else if (shown.length < rows.length || feedAt < FEEDS.length) tail = '<p class="empty" id="moreMark">' + (pulling ? "Reading the next wires." : "Keep scrolling.") + "</p>";
+    else tail = '<p class="empty">That is the end of the wires loaded so far.</p>';
+    document.getElementById("news").innerHTML = "<h2>News</h2>" + chips + shown.map(card).join("") + tail;
   }
   function render() {
     document.documentElement.dataset.theme = state.theme;
@@ -483,8 +638,7 @@ try {
     var age = data && data.updated ? when(data.updated) : "";
     document.getElementById("status").innerHTML = "<b>Live</b> · " + (age && age !== "now" ? esc(age) + " ago" : "Just now") + " · " + esc(state.variant);
     document.querySelector("#brief p").textContent = brief();
-    var headlines = newsFor().slice(0, 8);
-    document.getElementById("news").innerHTML = "<h2>News</h2>" + (headlines.length ? headlines.map(card).join("") : '<p class="empty">No headlines for this desk.</p>');
+    paintNews();
     var quotes = quotesFor();
     var coins = state.variant === "energy" || state.variant === "happy" ? [] : (data && data.crypto) || [];
     var fx = (data && data.fx) || [];
@@ -520,6 +674,21 @@ try {
     paintPager();
     save();
   }
+  function chosenChannels() {
+    var rows = CATALOG.filter(function (row) { return enabled.indexOf(row.key) >= 0; });
+    return rows.length ? rows : CATALOG.slice(0, 1);
+  }
+  function paintChannels() {
+    var regions = [];
+    CATALOG.forEach(function (row) { if (regions.indexOf(row.region) < 0) regions.push(row.region); });
+    document.getElementById("channelList").innerHTML = regions.map(function (region) {
+      var buttons = CATALOG.filter(function (row) { return row.region === region; }).map(function (row) {
+        var on = enabled.indexOf(row.key) >= 0;
+        return '<button type="button" class="channel' + (on ? " on" : "") + '" data-channel="' + row.key + '"><b>' + esc(row.name) + '</b><span>' + (on ? "On" : "Off") + "</span></button>";
+      }).join("");
+      return "<article><h2>" + esc(region) + "</h2>" + buttons + "</article>";
+    }).join("");
+  }
   function paintLive() {
     var root = document.getElementById("screens");
     var desk = document.getElementById("liveDesk");
@@ -528,13 +697,14 @@ try {
       if (root.dataset.sig) { root.dataset.sig = ""; root.innerHTML = ""; }
       return;
     }
-    if (!LIVE[liveChannel]) liveChannel = "youtube";
+    var order = chosenChannels();
+    if (!order.some(function (row) { return row.key === liveChannel; })) liveChannel = order[0].key;
     if (desk) {
-      desk.innerHTML = LIVE_ORDER.map(function (key) {
-        return '<button type="button" data-live="' + key + '"' + (key === liveChannel ? ' class="on"' : "") + ">" + esc(LIVE[key].name) + "</button>";
+      desk.innerHTML = order.map(function (row) {
+        return '<button type="button" data-live="' + row.key + '"' + (row.key === liveChannel ? ' class="on"' : "") + ">" + esc(row.name) + "</button>";
       }).join("");
     }
-    var stream = LIVE[liveChannel];
+    var stream = order.filter(function (row) { return row.key === liveChannel; })[0];
     var signature = liveChannel + "|" + stream.id;
     if (root.dataset.sig === signature) return;
     root.dataset.sig = signature;
@@ -577,9 +747,12 @@ try {
       (rows || []).forEach(function (row) {
         if (!row || !row.videoId || row.liveBroadcastContent !== "live") return;
         var title = String(row.channelTitle || "");
-        if (/^cnn$/i.test(title) && !picked.youtube) { LIVE.youtube.id = row.videoId; picked.youtube = true; }
-        if (/al jazeera english/i.test(title) && !picked.aljazeera) { LIVE.aljazeera.id = row.videoId; picked.aljazeera = true; }
-        if (/^bbc news$/i.test(title) && !picked.bbc) { LIVE.bbc.id = row.videoId; picked.bbc = true; }
+        CATALOG.forEach(function (channel) {
+          if (!channel.picked && channel.match.test(title)) {
+            channel.id = row.videoId;
+            channel.picked = true;
+          }
+        });
       });
       paintLive();
     }).catch(function () {});
@@ -615,73 +788,101 @@ try {
     render();
     if (map) map.flyTo([lat, lon], 4, { duration: 0.8 });
   }
-  async function direct() {
-    async function text(url) {
-      var res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
-      return res.text();
+  async function readText(url) {
+    var res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.text();
+  }
+  function parseItems(xml, source, desk) {
+    return xml.split(/<item[\s>]/i).slice(1, 14).map(function (chunk) {
+      function pick(name) {
+        var m = chunk.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">", "i"));
+        if (!m) return "";
+        return m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").replace(/\u0026amp;/g, "&").replace(/&#39;/g, "'").trim();
+      }
+      return { title: pick("title"), link: pick("link"), source: source, date: pick("pubDate"), desk: desk };
+    }).filter(function (item) { return item.title && item.link.indexOf("http") === 0; });
+  }
+  function fromRssJson(json, source, desk) {
+    return ((json && json.items) || []).slice(0, 12).map(function (item) {
+      return { title: item.title || "", link: item.link || "", source: source, date: item.pubDate || "", desk: desk };
+    }).filter(function (item) { return item.title && String(item.link).indexOf("http") === 0; });
+  }
+  async function readFeed(feed) {
+    try { return parseItems(await readText(feed[0]), feed[1], feed[2]); }
+    catch (e) {
+      try { return fromRssJson(JSON.parse(await readText("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed[0]))), feed[1], feed[2]); }
+      catch (err) { return []; }
     }
-    function items(xml, source, desk) {
-      return xml.split(/<item[\s>]/i).slice(1, 8).map(function (chunk) {
-        function pick(name) {
-          var m = chunk.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">", "i"));
-          if (!m) return "";
-          return m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").replace(/\u0026amp;/g, "&").replace(/&#39;/g, "'").trim();
-        }
-        return { title: pick("title"), link: pick("link"), source: source, date: pick("pubDate"), desk: desk };
-      }).filter(function (item) { return item.title && item.link.indexOf("http") === 0; });
-    }
-    var feeds = [
-      ["https://news.google.com/rss/search?q=site:cnn.com+when:1d&hl=en-US&gl=US&ceid=US:en", "CNN", "world"],
-      ["https://www.aljazeera.com/xml/rss/all.xml", "Al Jazeera", "world"],
-      ["https://feeds.bbci.co.uk/news/world/rss.xml", "BBC World", "world"],
-      ["https://feeds.bbci.co.uk/news/technology/rss.xml", "BBC Tech", "tech"],
-      ["https://feeds.bbci.co.uk/news/business/rss.xml", "BBC Business", "finance"],
-      ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "BBC Science", "science"],
-      ["https://www.bleepingcomputer.com/feed/", "BleepingComputer", "cyber"]
-    ];
-    var news = [];
-    function fromRssJson(json, source, desk) {
-      return ((json && json.items) || []).slice(0, 7).map(function (item) {
-        return { title: item.title || "", link: item.link || "", source: source, date: item.pubDate || "", desk: desk };
-      }).filter(function (item) { return item.title && String(item.link).indexOf("http") === 0; });
-    }
-    await Promise.all(feeds.map(function (feed) {
-      return text(feed[0]).then(function (xml) {
-        news = news.concat(items(xml, feed[1], feed[2]));
-      }).catch(function () {
-        return text("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed[0])).then(function (raw) {
-          news = news.concat(fromRssJson(JSON.parse(raw), feed[1], feed[2]));
-        }).catch(function () {});
-      });
-    }));
-    var quakes = [];
+  }
+  function emptyDesk() {
+    return { updated: new Date().toISOString(), news: [], quakes: [], markets: [], crypto: [], fx: [], climate: [], disasters: [], sources: [] };
+  }
+  function mergeNews(extra) {
+    var seen = {};
+    data.news = (data.news || []).concat(extra).filter(function (item) {
+      var key = item.link || item.title;
+      if (!key || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+    var sources = {};
+    data.news.forEach(function (item) { if (item.source) sources[item.source] = true; });
+    data.sources = Object.keys(sources);
+    data.updated = new Date().toISOString();
+  }
+  async function pullMore() {
+    if (pulling || feedAt >= FEEDS.length) return;
+    pulling = true;
+    var slice = FEEDS.slice(feedAt, feedAt + 4);
+    feedAt += slice.length;
+    var batches = await Promise.all(slice.map(readFeed));
+    var extra = [];
+    batches.forEach(function (rows) { extra = extra.concat(rows); });
+    if (!data) data = emptyDesk();
+    mergeNews(extra);
+    pulling = false;
+    try { localStorage.setItem("elohim-monitor-data", JSON.stringify(data)); } catch (e) {}
+    var briefNode = document.querySelector("#brief p");
+    if (briefNode) briefNode.textContent = brief();
+    paintNews();
+    if (state.view === "map") paintMap();
+  }
+  async function loadQuakes() {
     try {
-      var geo = JSON.parse(await text("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"));
-      quakes = (geo.features || []).slice(0, 40).map(function (f) {
+      var geo = JSON.parse(await readText("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"));
+      if (!data) data = emptyDesk();
+      data.quakes = (geo.features || []).slice(0, 40).map(function (f) {
         var c = (f.geometry && f.geometry.coordinates) || [];
         return { mag: f.properties.mag, place: f.properties.place, time: f.properties.time, lon: c[0], lat: c[1], url: f.properties.url };
       });
+      if (state.view === "map") paintMap();
     } catch (e) {}
-    return { updated: new Date().toISOString(), news: news, quakes: quakes, markets: [], crypto: [], fx: [], climate: [], disasters: [], sources: ["CNN", "Al Jazeera", "BBC", "USGS"] };
   }
   async function load() {
     document.getElementById("status").innerHTML = "<b>Live</b> · Reading the feeds";
-    var next = null;
+    var kept = data;
+    var api = null;
     try {
       var res = await fetch("/api/monitor", { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
-      next = await res.json();
-    } catch (e) {
-      try { next = await direct(); } catch (err) { next = null; }
+      if (res.ok) api = await res.json();
+    } catch (e) {}
+    data = api || emptyDesk();
+    if (!api && kept) {
+      data.markets = kept.markets || [];
+      data.crypto = kept.crypto || [];
+      data.fx = kept.fx || [];
+      data.climate = kept.climate || [];
+      data.disasters = kept.disasters || [];
+      data.quakes = kept.quakes || [];
     }
-    if (!next) {
-      document.getElementById("status").textContent = "The feeds did not answer. Try refresh.";
-      return;
-    }
-    data = next;
-    try { localStorage.setItem("elohim-monitor-data", JSON.stringify(data)); } catch (e) {}
+    feedAt = 0;
+    newsLimit = 16;
     render();
+    await pullMore();
+    loadQuakes();
+    render();
+    pullMore();
   }
   function settings() {
     var sheet = document.getElementById("sheet");
@@ -703,6 +904,8 @@ try {
       if (exit) exit.call(document);
       return true;
     }
+    var channels = document.getElementById("channelSheet");
+    if (channels && !channels.hidden) { channels.hidden = true; return true; }
     var sheet = document.getElementById("sheet");
     if (!sheet.hidden) { sheet.hidden = true; return true; }
     if (state.query) { state.query = ""; document.getElementById("q").value = ""; render(); return true; }
@@ -735,10 +938,55 @@ try {
     }
     if (event.target.closest("#liveFull")) { goFull(); return; }
     if (event.target.closest("#liveMute")) { setMute(!liveMuted); return; }
+    if (event.target.closest("#manageChannels")) {
+      paintChannels();
+      document.getElementById("channelSheet").hidden = false;
+      return;
+    }
+    var topic = event.target.closest("[data-topic]");
+    if (topic) {
+      newsTopic = topic.getAttribute("data-topic");
+      newsLimit = 16;
+      paintNews();
+      return;
+    }
     var btn = event.target.closest("[data-lat]");
     if (!btn) return;
     fly(Number(btn.getAttribute("data-lat")), Number(btn.getAttribute("data-lon")));
   };
+  document.getElementById("legend").onclick = function (event) {
+    var row = event.target.closest("[data-layer]");
+    if (!row) return;
+    LAYERS[row.getAttribute("data-layer")] = !LAYERS[row.getAttribute("data-layer")];
+    paintMap();
+  };
+  document.getElementById("closeChannels").onclick = function () { document.getElementById("channelSheet").hidden = true; };
+  document.getElementById("channelList").onclick = function (event) {
+    var btn = event.target.closest("[data-channel]");
+    if (!btn) return;
+    var key = btn.getAttribute("data-channel");
+    var at = enabled.indexOf(key);
+    if (at >= 0) {
+      if (enabled.length === 1) return;
+      enabled.splice(at, 1);
+    } else enabled.push(key);
+    try { localStorage.setItem("elohim-channels", JSON.stringify(enabled)); } catch (e) {}
+    paintChannels();
+    paintLive();
+  };
+  var newsTick = false;
+  document.getElementById("side").addEventListener("scroll", function () {
+    if (newsTick || state.view !== "news") return;
+    if (this.scrollTop + this.clientHeight < this.scrollHeight - 320) return;
+    newsTick = true;
+    setTimeout(function () {
+      newsTick = false;
+      if (newsLimit < newsFor().length) {
+        newsLimit += 12;
+        paintNews();
+      } else pullMore();
+    }, 160);
+  });
   document.getElementById("pagerSeen").onclick = function () {
     var story = alertStory();
     if (!story) return;
