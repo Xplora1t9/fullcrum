@@ -53,6 +53,7 @@ function createWindow(port) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webSecurity: false,
       preload: path.join(__dirname, "preload.js"),
     },
   });
@@ -69,18 +70,49 @@ function createWindow(port) {
 }
 
 app.whenReady().then(async () => {
-  const filter = { urls: ["*://*.youtube.com/*", "*://*.youtube-nocookie.com/*", "*://*.googlevideo.com/*", "*://*.ytimg.com/*"] };
-  session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
-    const headers = details.requestHeaders;
+  const ses = session.defaultSession;
+
+  ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    const allow = [
+      "media",
+      "mediaKeySystem",
+      "fullscreen",
+      "pointerLock",
+      "clipboard-sanitized-write",
+    ];
+    callback(allow.includes(permission));
+  });
+
+  const ytFilter = {
+    urls: [
+      "*://*.youtube.com/*",
+      "*://*.youtube-nocookie.com/*",
+      "*://*.googlevideo.com/*",
+      "*://*.ytimg.com/*",
+      "*://*.ggpht.com/*",
+      "*://*.google.com/*",
+    ],
+  };
+  ses.webRequest.onBeforeSendHeaders(ytFilter, (details, callback) => {
+    const headers = { ...details.requestHeaders };
     headers.Referer = "https://www.youtube.com/";
-    headers.Origin = "https://www.youtube.com";
+    headers.Origin = "https://www.youtube.com/";
+    if (headers["User-Agent"]) {
+      headers["User-Agent"] = headers["User-Agent"].replace(/\s*Electron\/[\d.]+\s*/i, " ");
+    }
     callback({ requestHeaders: headers });
   });
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const headers = details.responseHeaders || {};
+
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    const headers = { ...(details.responseHeaders || {}) };
+    delete headers["x-frame-options"];
+    delete headers["X-Frame-Options"];
+    const cspKey = Object.keys(headers).find((k) => k.toLowerCase() === "content-security-policy");
+    if (cspKey) delete headers[cspKey];
     headers["access-control-allow-origin"] = ["*"];
     callback({ responseHeaders: headers });
   });
+
   createWindow(await serve());
 });
 
