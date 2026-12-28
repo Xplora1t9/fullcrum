@@ -38,6 +38,45 @@ function serve() {
   });
 }
 
+const DESK_PATCH = `
+(function () {
+  try {
+    var obs = new MutationObserver(function () {
+      document.querySelectorAll('#screens iframe').forEach(function (frame) {
+        var src = frame.getAttribute('src') || '';
+        if (src.indexOf('youtube.com/embed') >= 0 && src.indexOf('youtube-nocookie') < 0) {
+          frame.setAttribute('src', src.replace('www.youtube.com/embed', 'www.youtube-nocookie.com/embed'));
+        }
+      });
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    setInterval(function () {
+      try {
+        if (typeof load === 'function') load();
+        if (typeof refreshLiveIds === 'function') refreshLiveIds();
+      } catch (e) {}
+    }, 60000);
+
+    var dock = document.getElementById('dock');
+    if (dock && !dock.dataset.patched) {
+      dock.dataset.patched = '1';
+      dock.addEventListener('click', function (event) {
+        var btn = event.target.closest('button');
+        if (!btn) return;
+        var view = btn.getAttribute('data-view');
+        setTimeout(function () {
+          try {
+            if (view === 'news' || view === 'live') { if (typeof load === 'function') load(); }
+            if (view === 'live' && typeof refreshLiveIds === 'function') refreshLiveIds();
+          } catch (e) {}
+        }, 50);
+      }, true);
+    }
+  } catch (e) {}
+})();
+`;
+
 function createWindow(port) {
   const origin = "http://127.0.0.1:" + port;
   const win = new BrowserWindow({
@@ -66,6 +105,9 @@ function createWindow(port) {
     event.preventDefault();
     if (/^https?:/i.test(url)) shell.openExternal(url);
   });
+  win.webContents.on("did-finish-load", () => {
+    win.webContents.executeJavaScript(DESK_PATCH).catch(() => {});
+  });
   win.loadURL(origin + "/");
 }
 
@@ -73,13 +115,7 @@ app.whenReady().then(async () => {
   const ses = session.defaultSession;
 
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    const allow = [
-      "media",
-      "mediaKeySystem",
-      "fullscreen",
-      "pointerLock",
-      "clipboard-sanitized-write",
-    ];
+    const allow = ["media", "mediaKeySystem", "fullscreen", "pointerLock", "clipboard-sanitized-write"];
     callback(allow.includes(permission));
   });
 
