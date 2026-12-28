@@ -3,6 +3,8 @@ name: Build Windows installer
 on:
   push:
     branches: [main, master]
+    paths:
+      - "player/windows/**"
   workflow_dispatch:
 
 permissions:
@@ -11,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: player/windows
     steps:
       - uses: actions/checkout@v4
 
@@ -33,11 +38,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: elohim777-player-setup
-          path: Elohim777-Player-Setup.exe
+          path: player/windows/Elohim777-Player-Setup.exe
 
       - name: Publish release with the installer
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Elohim 777 Player for Windows ${{ github.run_number }}
-          files: Elohim777-Player-Setup.exe
+          tag_name: player-windows-1.8.1
+          name: Elohim 777 Player 1.8.1 for Windows
+          body: |
+            Version 1.8.1 for Windows 8 and Windows 11.
+            Day-theme desk mixer contrast and the same desk as the phone build.
+          files: player/windows/Elohim777-Player-Setup.exe
