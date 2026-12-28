@@ -168,31 +168,7 @@ function lanUrls() {
   return urls;
 }
 
-const REMOTE_PAGE = `<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Elohim remote</title>
-<style>
-body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#070d18;color:#e8e2d4;font:16px/1.45 system-ui,sans-serif}
-main{width:min(440px,100%);padding:32px 24px;display:grid;gap:16px}
-h1{margin:0;font-family:Georgia,serif;font-weight:500;font-size:36px}
-p{margin:0;color:#a39b8c}
-button{height:64px;border-radius:16px;border:0;background:#e8a33d;color:#070d18;font:inherit;font-weight:650}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.ghost{background:#102033;color:#e8e2d4;border:1px solid rgba(232,163,61,.45)}
-</style>
-<main>
-<h1>Elohim remote</h1>
-<p>Same Wi-Fi as the computer. These buttons only play, pause, and skip.</p>
-<button id="toggle">Play / pause</button>
-<div class="row"><button class="ghost" id="prev">Previous</button><button class="ghost" id="next">Next</button></div>
-</main>
-<script>
-function send(c){fetch("/cmd?c="+encodeURIComponent(c)).catch(function(){})}
-document.getElementById("toggle").onclick=function(){send("toggle")}
-document.getElementById("prev").onclick=function(){send("prev")}
-document.getElementById("next").onclick=function(){send("next")}
-</script>`;
+const REMOTE_PAGE = `<!doctype html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Elohim remote</title>\n<style>\nbody{margin:0;min-height:100dvh;display:grid;place-items:center;background:#070d18;color:#e8e2d4;font:16px/1.45 system-ui,sans-serif}\nmain{width:min(440px,100%);padding:32px 24px;display:grid;gap:16px}\nh1{margin:0;font-family:Georgia,serif;font-weight:500;font-size:36px}\np{margin:0;color:#a39b8c}\nbutton{height:64px;border-radius:16px;border:0;background:#e8a33d;color:#070d18;font:inherit;font-weight:650}\n.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}\n.ghost{background:#102033;color:#e8e2d4;border:1px solid rgba(232,163,61,.45)}\n</style>\n<main>\n<h1>Elohim remote</h1>\n<p>Same Wi-Fi as the computer. These buttons only play, pause, and skip.</p>\n<button id="toggle">Play / pause</button>\n<div class="row"><button class="ghost" id="prev">Previous</button><button class="ghost" id="next">Next</button></div>\n</main>\n<script>\nfunction send(c){fetch("/cmd?c="+encodeURIComponent(c)).catch(function(){})}\ndocument.getElementById("toggle").onclick=function(){send("toggle")}\ndocument.getElementById("prev").onclick=function(){send("prev")}\ndocument.getElementById("next").onclick=function(){send("next")}\n</script>`;
 
 function startRemote(send) {
   const server = http.createServer((req, res) => {
@@ -233,18 +209,28 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, "..", "app", "index.html"));
+  win.webContents.on("did-finish-load", () => {
+    win.webContents
+      .executeJavaScript(
+        "(function(){if(document.getElementById('elohim-desk-patch'))return;" +
+          "var l=document.createElement('link');l.id='elohim-desk-patch';" +
+          "l.rel='stylesheet';l.href='desk-patch.css';" +
+          "document.documentElement.appendChild(l);})();"
+      )
+      .catch(() => {});
+  });
   return win;
 }
 
 app.whenReady().then(() => {
   protocol.handle("media", (request) => {
     let pathname = decodeURIComponent(new URL(request.url).pathname);
-    if (process.platform === "win32" && /^\/[A-Za-z]:\//.test(pathname)) pathname = pathname.slice(1);
+    if (process.platform === "win32" && /^\\/[A-Za-z]:\\//.test(pathname)) pathname = pathname.slice(1);
     return net.fetch(pathToFileURL(pathname).toString(), { headers: request.headers });
   });
 
   ipcMain.handle("net-json", async (_event, url) => {
-  if (typeof url !== "string" || !/^https:\/\/(lrclib\.net|itunes\.apple\.com|en\.wikipedia\.org|musicbrainz\.org|api\.lyrics\.ovh)\//.test(url)) return "";
+  if (typeof url !== "string" || !/^https:\\/\\/(lrclib\\.net|itunes\\.apple\\.com|en\\.wikipedia\\.org|musicbrainz\\.org|api\\.lyrics\\.ovh)\\//.test(url)) return "";
   try {
     const res = await net.fetch(url, { headers: { "user-agent": "Elohim777Player/1.6" } });
     return await res.text();
