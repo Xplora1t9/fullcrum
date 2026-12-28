@@ -44,13 +44,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Hosts the Elohim 777 player (assets/www/index.html) in a WebView and adds:
- *  - a native folder picker (Storage Access Framework) that keeps access between launches
- *  - streaming of those files to the page via https://app.local/saf/<index>, with Range support
- *  - a media session so lock screen, notification, and the home widget can control playback
- *  - a device scan for music already on the phone
- */
 public class MainActivity extends Activity {
 
     private static final String HOST = "app.local";
@@ -66,7 +59,6 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> chooserCallback;
 
-    // Stable index -> document mapping; only ever appended to, so URLs stay valid.
     private final List<Uri> files = new ArrayList<>();
     private final List<String> mimes = new ArrayList<>();
     private final Map<String, Integer> indexByDoc = new HashMap<>();
@@ -134,6 +126,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript(
+                        "(function(){var s=document.createElement('script');"
+                                + "s.src='inject-desk.js';s.async=false;"
+                                + "document.documentElement.appendChild(s);})();",
+                        null);
                 replayLibrary();
                 if (pending != null) {
                     String cmd = pending;
@@ -228,8 +225,6 @@ public class MainActivity extends Activity {
             startActivity(i);
         } catch (Exception ignored) {}
     }
-
-    /* ---------------- JS bridge ---------------- */
 
     private class Bridge {
         @JavascriptInterface
@@ -345,8 +340,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /* ---------------- Activity results ---------------- */
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -387,8 +380,6 @@ public class MainActivity extends Activity {
             value -> { if (!"true".equals(value)) moveTaskToBack(true); }
         );
     }
-
-    /* ---------------- Folder scanning ---------------- */
 
     private void rescanAll() {
         final SharedPreferences prefs = getSharedPreferences("elohim", MODE_PRIVATE);
@@ -459,15 +450,17 @@ public class MainActivity extends Activity {
                 String rel = modern ? c.getString(3) : "";
                 if (rel == null) rel = "";
                 Uri doc = android.content.ContentUris.withAppendedId(collection, id);
-                JSONObject o = new JSONObject();
-                o.put("path", root + "/" + rel + name);
-                o.put("name", name);
-                o.put("kind", "audio");
-                o.put("uri", doc.toString());
-                o.put("mime", mime == null ? "audio/mpeg" : mime);
-                o.put("i", indexFor(doc, mime, name));
-                out.put(o);
-                n++;
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("path", root + "/" + rel + name);
+                    o.put("name", name);
+                    o.put("kind", "audio");
+                    o.put("uri", doc.toString());
+                    o.put("mime", mime == null ? "audio/mpeg" : mime);
+                    o.put("i", indexFor(doc, mime, name));
+                    out.put(o);
+                    n++;
+                } catch (Exception ignored) {}
             }
         } catch (Exception ignored) {
         } finally {
@@ -478,8 +471,7 @@ public class MainActivity extends Activity {
     private String displayName(Uri doc) {
         Cursor c = null;
         try {
-            c = getContentResolver().query(doc,
-                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            c = getContentResolver().query(doc, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
             if (c != null && c.moveToFirst()) return c.getString(0);
         } catch (Exception ignored) {
         } finally {
@@ -488,160 +480,146 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private void walk(Uri tree, String docId, String relPath, JSONArray out, int depth) {
-        if (depth > 15) return;
+    private void walk(Uri tree, String docId, String path, JSONArray out, int depth) {
+        if (depth > 12 || out.length() >= SCAN_CAP) return;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
-        List<String[]> dirs = new ArrayList<>();
         Cursor c = null;
         try {
             c = getContentResolver().query(children, new String[]{
                     DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+            }, null, null, null);
             if (c == null) return;
-            while (c.moveToNext()) {
+            while (c.moveToNext() && out.length() < SCAN_CAP) {
                 String id = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
-                if (name == null) continue;
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    dirs.add(new String[]{id, name});
-                } else if (Formats.isAudio(name, mime)) {
+                    walk(tree, id, path + "/" + name, out, depth + 1);
+                } else if (name != null && Formats.isAudio(name, mime)) {
                     Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, id);
-                    JSONObject o = new JSONObject();
-                    o.put("path", relPath + "/" + name);
-                    o.put("name", name);
-                    o.put("kind", "audio");
-                    o.put("i", indexFor(doc, mime, name));
-                    out.put(o);
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("path", path + "/" + name);
+                        o.put("name", name);
+                        o.put("kind", "audio");
+                        o.put("uri", doc.toString());
+                        o.put("mime", mime == null ? "audio/mpeg" : mime);
+                        o.put("i", indexFor(doc, mime, name));
+                        out.put(o);
+                    } catch (Exception ignored) {}
                 }
             }
         } catch (Exception ignored) {
         } finally {
             if (c != null) c.close();
         }
-        for (String[] d : dirs) walk(tree, d[0], relPath + "/" + d[1], out, depth + 1);
     }
 
     private int indexFor(Uri doc, String mime, String name) {
+        String key = doc.toString();
         synchronized (files) {
-            String key = doc.toString();
-            Integer existing = indexByDoc.get(key);
-            if (existing != null) return existing;
+            Integer had = indexByDoc.get(key);
+            if (had != null) return had;
+            int i = files.size();
             files.add(doc);
-            boolean generic = mime == null || mime.equals("application/octet-stream");
-            mimes.add(generic ? "audio/mpeg" : mime);
-            int i = files.size() - 1;
+            mimes.add(mime == null ? "audio/mpeg" : mime);
             indexByDoc.put(key, i);
             return i;
         }
     }
 
-    /* ---------------- Serving app assets and audio ---------------- */
-
-    private WebResourceResponse serve(WebResourceRequest req) {
-        Uri u = req.getUrl();
-        if (!HOST.equals(u.getHost())) return null;   // let real network requests (fonts) through
-        String p = u.getPath();
-        if (p == null || p.equals("/")) p = "/index.html";
+    private WebResourceResponse serve(WebResourceRequest request) {
+        Uri uri = request.getUrl();
+        if (uri == null || !HOST.equals(uri.getHost())) return null;
+        String path = uri.getPath();
+        if (path == null) path = "/";
+        if (path.startsWith("/saf/")) {
+            try {
+                int i = Integer.parseInt(path.substring(5));
+                Uri doc;
+                String mime;
+                synchronized (files) {
+                    doc = files.get(i);
+                    mime = mimes.get(i);
+                }
+                return stream(doc, mime, request.getRequestHeaders().get("Range"));
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        if (path.equals("/") || path.isEmpty()) path = "/index.html";
+        String asset = "www" + path;
         try {
-            if (p.startsWith("/saf/")) {
-                return serveAudio(req, Integer.parseInt(p.substring(5)));
-            }
-            String name = p.substring(1);
-            InputStream in = getAssets().open("www/" + name);
-            return new WebResourceResponse(mimeFor(name), "utf-8", in);
+            InputStream in = getAssets().open(asset);
+            String mime = mimeOf(path);
+            return new WebResourceResponse(mime, "UTF-8", in);
         } catch (Exception e) {
-            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
-                    new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+            return null;
         }
     }
 
-    private WebResourceResponse serveAudio(WebResourceRequest req, int idx) throws IOException {
-        Uri uri;
-        String mime;
-        synchronized (files) {
-            uri = files.get(idx);
-            mime = mimes.get(idx);
-        }
-        AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r");
-        if (afd == null) throw new IOException("cannot open");
-        long total = afd.getLength();
-        FileInputStream fis = afd.createInputStream();
-
-        Map<String, String> h = new HashMap<>();
-        h.put("Accept-Ranges", "bytes");
-        h.put("Access-Control-Allow-Origin", "*");
-
-        String range = req.getRequestHeaders().get("Range");
-        if (range == null) range = req.getRequestHeaders().get("range");
-
-        if (range != null && range.startsWith("bytes=") && total > 0) {
-            long start;
-            long end;
-            String[] pr = range.substring(6).split("-", 2);
-            String a = pr[0].trim();
-            String b = pr.length > 1 ? pr[1].trim() : "";
-            if (a.isEmpty()) {                       // suffix range: last N bytes
-                long n = b.isEmpty() ? total : Long.parseLong(b);
-                start = Math.max(0, total - n);
-                end = total - 1;
-            } else {
-                start = Long.parseLong(a);
-                end = b.isEmpty() ? total - 1 : Long.parseLong(b);
+    private WebResourceResponse stream(Uri doc, String mime, String range) throws IOException {
+        AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(doc, "r");
+        if (afd == null) return null;
+        long length = afd.getLength();
+        FileInputStream fis = new FileInputStream(afd.getFileDescriptor());
+        long skip = afd.getStartOffset();
+        if (skip > 0) {
+            long left = skip;
+            while (left > 0) {
+                long n = fis.skip(left);
+                if (n <= 0) break;
+                left -= n;
             }
-            if (end >= total) end = total - 1;
-            if (start > end) {
-                fis.close();
-                h.put("Content-Range", "bytes */" + total);
-                return new WebResourceResponse(mime, null, 416, "Range Not Satisfiable", h,
-                        new ByteArrayInputStream(new byte[0]));
+        }
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept-Ranges", "bytes");
+        if (range != null && range.startsWith("bytes=") && length > 0) {
+            String spec = range.substring(6);
+            long start = 0, end = length - 1;
+            int dash = spec.indexOf('-');
+            if (dash >= 0) {
+                if (dash > 0) start = Long.parseLong(spec.substring(0, dash));
+                if (dash < spec.length() - 1) end = Long.parseLong(spec.substring(dash + 1));
             }
-            fis.getChannel().position(afd.getStartOffset() + start);
-            long len = end - start + 1;
-            h.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
-            h.put("Content-Length", String.valueOf(len));
-            return new WebResourceResponse(mime, null, 206, "Partial Content", h, new Bounded(fis, len));
+            if (end >= length) end = length - 1;
+            long total = end - start + 1;
+            fis.skip(start);
+            headers.put("Content-Range", "bytes " + start + "-" + end + "/" + length);
+            headers.put("Content-Length", String.valueOf(total));
+            InputStream limited = new FilterInputStream(fis) {
+                long left = total;
+                @Override public int read(byte[] b, int off, int len) throws IOException {
+                    if (left <= 0) return -1;
+                    int n = super.read(b, off, (int) Math.min(len, left));
+                    if (n > 0) left -= n;
+                    return n;
+                }
+                @Override public int read() throws IOException {
+                    if (left <= 0) return -1;
+                    int n = super.read();
+                    if (n >= 0) left--;
+                    return n;
+                }
+            };
+            WebResourceResponse resp = new WebResourceResponse(mime, null, 206, "Partial Content", headers, limited);
+            return resp;
         }
-
-        if (total > 0) h.put("Content-Length", String.valueOf(total));
-        return new WebResourceResponse(mime, null, 200, "OK", h, fis);
+        if (length > 0) headers.put("Content-Length", String.valueOf(length));
+        return new WebResourceResponse(mime, null, 200, "OK", headers, fis);
     }
 
-    /** Stops reading after a fixed number of bytes (for 206 responses). */
-    private static class Bounded extends FilterInputStream {
-        private long left;
-
-        Bounded(InputStream in, long len) {
-            super(in);
-            left = len;
-        }
-
-        @Override
-        public int read() throws IOException {
-            if (left <= 0) return -1;
-            int b = super.read();
-            if (b >= 0) left--;
-            return b;
-        }
-
-        @Override
-        public int read(byte[] buf, int off, int len) throws IOException {
-            if (left <= 0) return -1;
-            int n = super.read(buf, off, (int) Math.min(len, left));
-            if (n > 0) left -= n;
-            return n;
-        }
-    }
-
-    private static String mimeFor(String name) {
-        String n = name.toLowerCase(Locale.ROOT);
-        if (n.endsWith(".html")) return "text/html";
+    private static String mimeOf(String path) {
+        String n = path.toLowerCase(Locale.US);
+        if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html";
         if (n.endsWith(".js")) return "application/javascript";
         if (n.endsWith(".css")) return "text/css";
-        if (n.endsWith(".json") || n.endsWith(".webmanifest")) return "application/json";
-        if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".json")) return "application/json";
         if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".svg")) return "image/svg+xml";
         if (n.endsWith(".woff2")) return "font/woff2";
         return "application/octet-stream";
     }
