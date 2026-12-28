@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mx_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/mx_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Elohim 777"
+            android:textColor="#EAE4D6"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/mx_state"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:text="IDLE"
+            android:textColor="#7BE3AE"
+            android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/mx_toggle"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:contentDescription="Play or pause"
+            android:padding="6dp"
+            android:src="@drawable/ic_w_play" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="6dp"
+        android:text="L"
+        android:textColor="#A39B8C"
+        android:textSize="10sp" />
+
+    <ProgressBar
+        android:id="@+id/mx_l"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="10dp"
+        android:max="100"
+        android:progress="12"
+        android:progressTint="#3DFF7A" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="4dp"
+        android:text="R"
+        android:textColor="#A39B8C"
+        android:textSize="10sp" />
+
+    <ProgressBar
+        android:id="@+id/mx_r"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="10dp"
+        android:max="100"
+        android:progress="12"
+        android:progressTint="#E8A33D" />
+</LinearLayout>

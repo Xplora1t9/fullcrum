@@ -47,5 +47,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mini_player_widget" />
         </receiver>
+
+        <receiver
+            android:name=".MixerWidget"
+            android:exported="true"
+            android:label="Elohim 777 Mixer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mixer_widget" />
+        </receiver>
     </application>
 </manifest>
