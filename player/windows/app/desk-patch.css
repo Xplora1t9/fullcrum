@@ -39,6 +39,20 @@ html[data-theme="day"] .mx-note{
   color:#8a3e16!important;
 }
 
+/* Now playing title + artist always readable */
+.now-title{
+  color:var(--parchment,#eae4d6)!important;
+  opacity:1!important;
+  visibility:visible!important;
+  min-height:1.4em;
+  z-index:2;
+}
+.now-sub{
+  color:var(--rune-cyan,#5ec8d8)!important;
+  opacity:1!important;
+  visibility:visible!important;
+}
+
 /* Phone: shrink the desk so the full strip fits in Options */
 @media (max-width:720px){
   .settings-body{padding-left:10px!important;padding-right:10px!important}
