@@ -1,21 +1,57 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elohim Monitor</title></head>
-<body style="background:#07111f;color:#f4efe2;font-family:sans-serif;padding:20px">
-<p>Opening the desk…</p>
+<title>Elohim Monitor</title>
+<style>html,body{margin:0;height:100%;background:#07111f;color:#f4efe2;font-family:Outfit,Segoe UI,sans-serif}
+#boot{padding:24px;font-size:15px;opacity:.85}</style></head>
+<body>
+<div id="boot">Opening the desk…</div>
 <script>
 (async function () {
-  try {
-    var url = "https://raw.githubusercontent.com/Xplora1t9/fullcrum/dbe5004e4bfb924fed1ef7fa26b2776295dc32c6/monitor/android/app/src/main/assets/www/index.html";
-    var html = await fetch(url, { cache: "no-store" }).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.text();
-    });
+  var KEY = "elohim-monitor-html-v2";
+  var boot = document.getElementById("boot");
+  function paint(html) {
     document.open();
     document.write(html);
     document.close();
+  }
+  // Instant path: use the last good desk if we already have it
+  try {
+    var cached = localStorage.getItem(KEY);
+    if (cached && cached.length > 20000 && cached.indexOf("Elohim Monitor") >= 0) {
+      paint(cached);
+      // Refresh cache in the background for next time
+      fetchDesk().then(function (html) {
+        try { localStorage.setItem(KEY, html); } catch (e) {}
+      }).catch(function () {});
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    var html = await fetchDesk();
+    try { localStorage.setItem(KEY, html); } catch (e) {}
+    paint(html);
   } catch (e) {
-    document.body.innerHTML = "<p>Could not open the desk. Check the network and try again.</p><pre>" + String(e) + "</pre>";
+    boot.innerHTML = "<p>Could not open the desk. Check the network and try again.</p><pre>" + String(e) + "</pre>";
+  }
+
+  async function fetchDesk() {
+    // Prefer the Windows desk copy (kept in sync); fall back to a known good commit
+    var urls = [
+      "https://raw.githubusercontent.com/Xplora1t9/fullcrum/main/monitor/windows/app/index.html",
+      "https://cdn.jsdelivr.net/gh/Xplora1t9/fullcrum@main/monitor/windows/app/index.html",
+      "https://raw.githubusercontent.com/Xplora1t9/fullcrum/dbe5004e4bfb924fed1ef7fa26b2776295dc32c6/monitor/android/app/src/main/assets/www/index.html"
+    ];
+    var last = null;
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        var r = await fetch(urls[i], { cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        var t = await r.text();
+        if (t.length > 20000) return t;
+      } catch (e) { last = e; }
+    }
+    throw last || new Error("desk fetch failed");
   }
 })();
 </script>
