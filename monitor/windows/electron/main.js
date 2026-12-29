@@ -93,6 +93,7 @@ function createWindow(port) {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: false,
+      allowRunningInsecureContent: true,
       preload: path.join(__dirname, "preload.js"),
     },
   });
@@ -114,6 +115,10 @@ function createWindow(port) {
 app.whenReady().then(async () => {
   const ses = session.defaultSession;
 
+  const chromeUA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  ses.setUserAgent(chromeUA);
+
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
     const allow = ["media", "mediaKeySystem", "fullscreen", "pointerLock", "clipboard-sanitized-write"];
     callback(allow.includes(permission));
@@ -131,11 +136,9 @@ app.whenReady().then(async () => {
   };
   ses.webRequest.onBeforeSendHeaders(ytFilter, (details, callback) => {
     const headers = { ...details.requestHeaders };
-    headers.Referer = "https://www.youtube.com/";
-    headers.Origin = "https://www.youtube.com/";
-    if (headers["User-Agent"]) {
-      headers["User-Agent"] = headers["User-Agent"].replace(/\s*Electron\/[\d.]+\s*/i, " ");
-    }
+    headers["User-Agent"] = chromeUA;
+    headers.Referer = "https://www.youtube-nocookie.com/";
+    headers.Origin = "https://www.youtube-nocookie.com";
     callback({ requestHeaders: headers });
   });
 

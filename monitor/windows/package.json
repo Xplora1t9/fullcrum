@@ -1,8 +1,8 @@
 {
-  "name": "elohim-monitor",
+  "name": "elohim777-monitor",
   "productName": "Elohim Monitor",
-  "version": "1.2.0",
-  "description": "Elohim Monitor for Windows 8, Windows 10, and Windows 11",
+  "version": "1.3.0",
+  "description": "Elohim Monitor for Windows",
   "main": "electron/main.js",
   "author": "Elohim 777",
   "license": "UNLICENSED",
@@ -12,27 +12,39 @@
     "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "22.3.27",
-    "electron-builder": "24.13.3"
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
   },
   "build": {
-    "appId": "com.elohim777.monitor",
+    "appId": "com.elohim777.monitor.pc",
     "productName": "Elohim Monitor",
-    "directories": { "output": "dist" },
-    "files": ["electron/**/*", "app/**/*", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "package.json"
+    ],
     "asar": true,
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64", "ia32"] }],
-      "icon": "build/icon.ico",
-      "requestedExecutionLevel": "asInvoker"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
       "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
       "shortcutName": "Elohim Monitor",
-      "artifactName": "Elohim-Monitor-Setup-${arch}.${ext}"
+      "artifactName": "Elohim777-Monitor-Setup.${ext}"
     }
   }
 }
