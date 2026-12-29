@@ -41,34 +41,56 @@ function serve() {
 const DESK_PATCH = `
 (function () {
   try {
+    if (!document.getElementById("elohim-live-css")) {
+      var st = document.createElement("style");
+      st.id = "elohim-live-css";
+      st.textContent = [
+        "html,body,#app,#stage,#side,#live{overflow-x:hidden!important;max-width:100%!important;}",
+        "#stageLive,#screens{width:100%!important;max-width:100%!important;overflow:hidden!important;box-sizing:border-box!important;}",
+        "#stageLive iframe{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;aspect-ratio:16/9!important;border:0!important;}",
+      ].join("");
+      document.documentElement.appendChild(st);
+    }
+
+    function fixFrame(frame) {
+      if (!frame) return;
+      var src = frame.getAttribute("src") || "";
+      if (!src) return;
+      var next = src;
+      if (next.indexOf("youtube.com/embed") >= 0 && next.indexOf("youtube-nocookie") < 0) {
+        next = next.replace("www.youtube.com/embed", "www.youtube-nocookie.com/embed");
+        next = next.replace("youtube.com/embed", "youtube-nocookie.com/embed");
+      }
+      if (next.indexOf("origin=") < 0) {
+        next += (next.indexOf("?") >= 0 ? "&" : "?") + "origin=" + encodeURIComponent(location.origin || "http://127.0.0.1");
+      }
+      if (next !== src) frame.setAttribute("src", next);
+    }
+
     var obs = new MutationObserver(function () {
-      document.querySelectorAll('#screens iframe').forEach(function (frame) {
-        var src = frame.getAttribute('src') || '';
-        if (src.indexOf('youtube.com/embed') >= 0 && src.indexOf('youtube-nocookie') < 0) {
-          frame.setAttribute('src', src.replace('www.youtube.com/embed', 'www.youtube-nocookie.com/embed'));
-        }
-      });
+      document.querySelectorAll("#screens iframe, #stageLive iframe").forEach(fixFrame);
     });
     obs.observe(document.documentElement, { childList: true, subtree: true });
+    document.querySelectorAll("#screens iframe, #stageLive iframe").forEach(fixFrame);
 
     setInterval(function () {
       try {
-        if (typeof load === 'function') load();
-        if (typeof refreshLiveIds === 'function') refreshLiveIds();
+        if (typeof load === "function") load();
+        if (typeof refreshLiveIds === "function") refreshLiveIds();
       } catch (e) {}
     }, 60000);
 
-    var dock = document.getElementById('dock');
+    var dock = document.getElementById("dock");
     if (dock && !dock.dataset.patched) {
-      dock.dataset.patched = '1';
-      dock.addEventListener('click', function (event) {
-        var btn = event.target.closest('button');
+      dock.dataset.patched = "1";
+      dock.addEventListener("click", function (event) {
+        var btn = event.target.closest("button");
         if (!btn) return;
-        var view = btn.getAttribute('data-view');
+        var view = btn.getAttribute("data-view");
         setTimeout(function () {
           try {
-            if (view === 'news' || view === 'live') { if (typeof load === 'function') load(); }
-            if (view === 'live' && typeof refreshLiveIds === 'function') refreshLiveIds();
+            if (view === "news" || view === "live") { if (typeof load === "function") load(); }
+            if (view === "live" && typeof refreshLiveIds === "function") refreshLiveIds();
           } catch (e) {}
         }, 50);
       }, true);
