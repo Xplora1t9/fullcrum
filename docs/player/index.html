@@ -196,7 +196,9 @@
   #playBtn{width:56px; height:56px; border-radius:50%; background:linear-gradient(150deg, var(--sun-gold), var(--sun-clay)); box-shadow:0 0 22px rgba(232,163,61,0.35); color:#1a1206; padding:0;}
   #playBtn svg{width:23px; height:23px;}
   .lower-row{display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:22px; flex-wrap:wrap;}
-  .vol-wrap{display:flex; align-items:center; gap:8px; width:140px;}
+  .vol-wrap{display:flex; align-items:center; gap:8px; width:min(280px, 46vw); min-height:40px; position:relative; z-index:2;}
+  #volume{height:8px; min-width:120px;}
+  #volume::-webkit-slider-thumb{width:18px; height:18px; margin-top:-5px;}
   .speed-wrap{display:flex; align-items:center; gap:8px; font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--parchment-dim);}
   .speed-wrap select{background:var(--void-2); color:var(--parchment); border:1px solid var(--line); border-radius:3px; font-family:'JetBrains Mono', monospace; font-size:11px; padding:5px 8px; outline:none; cursor:pointer;}
 
@@ -466,6 +468,7 @@
   .swipe-add{color:#0f6472;}
   .swipe-del{color:#a33b32;}
   .swipe-wrap .row{position:relative; background:var(--void-2); transition:transform .12s ease;}
+  body.mode-now #queuePeek{display:none !important;}
   #queuePeek{
     position:fixed; left:10px; right:10px; bottom:calc(42px + env(safe-area-inset-bottom)); z-index:35;
     display:flex; flex-direction:column; align-items:flex-start; gap:1px; min-height:58px; padding:8px 14px 10px;
@@ -580,6 +583,7 @@
             <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
           </select>
         </div>
+        <button class="load-btn ghost" id="openQueue" type="button">Queue</button>
         <button class="load-btn ghost" id="openAnalyze" type="button">Analyze</button>
       </div>
     </div>
@@ -1548,6 +1552,8 @@
       if(drawer.hidden) openQ(); else closeQ();
     });
     if(close) close.addEventListener('click', closeQ);
+    const openBtn = document.getElementById('openQueue');
+    if(openBtn) openBtn.addEventListener('click', () => { if(drawer.hidden) openQ(); else closeQ(); });
   })();
   function addToPlaylist(i, tracks){
     const p = playlists[i]; const have = new Set(p.items); let n = 0;
