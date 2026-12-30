@@ -74,7 +74,7 @@ try {
   #box { flex:1; min-width:0; display:flex; align-items:center; height:40px; padding:0 14px; border-radius:999px; background:var(--field); border:1px solid var(--line); }
   #q { flex:1; min-width:0; height:36px; border:0; background:transparent; outline:none; }
   #q::placeholder { color:var(--muted); }
-  #variants { display:flex; gap:6px; padding:4px 10px 8px; overflow-x:auto; }
+  #variants { display:none; }
   #variants::-webkit-scrollbar { height:0; }
   #variants button {
     flex:none; height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line);
@@ -100,7 +100,6 @@ try {
   #side > section { display:none; }
   #app[data-view="news"] #brief,
   #app[data-view="news"] #news,
-  #app[data-view="news"] #cyber,
   #app[data-view="markets"] #markets,
   #app[data-view="watch"] #watch,
   #app[data-view="watch"] #climate,
@@ -319,9 +318,7 @@ try {
       <h1>Settings</h1>
       <h2>Theme</h2>
       <div class="themes" id="themeList"></div>
-      <h2>Desk</h2>
-      <div class="choice" id="deskList"></div>
-      <p>World, tech, finance, commodity, energy, and a quieter happy desk. The map, headlines, markets, weather, cyber notes, and disaster alerts stay on the public feeds named at the bottom of the desk.</p>
+      <p>World news from the wires, and open-source reports on the wars. The pager brings the hardest line as soon as the first wire answers.</p>
       <p id="browserLink"></p>
       <button type="button" class="tool" id="closeSheet" aria-label="Close" style="width:auto;padding:0 14px">Close</button>
     </div>
@@ -332,10 +329,7 @@ try {
 (function () {
   var THEMES = ["lapis", "autumn", "flame", "lime", "night", "neon"];
   var THEME_NAME = { lapis: "Lapis", autumn: "Autumn", flame: "Flame", lime: "Lime", night: "Night", neon: "Neon" };
-  var VARIANTS = [
-    ["world", "World"], ["tech", "Tech"], ["finance", "Finance"],
-    ["commodity", "Commodity"], ["energy", "Energy"], ["happy", "Happy"]
-  ];
+  var VARIANTS = [["world", "World"]];
   var PLACES = [
     ["Nigeria", 9.1, 8.7], ["Ghana", 7.9, -1.2], ["Kenya", 0.2, 37.9], ["South Africa", -30.6, 22.9],
     ["Egypt", 26.8, 30.8], ["United States", 39.8, -98.6], ["Canada", 56, -106], ["Mexico", 23.6, -102.5],
@@ -351,9 +345,8 @@ try {
   ];
   var GRIM = /war|kill|dead|death|crash|attack|missile|bomb|murder|shoot|disaster|earthquake|flood|cyclone|hurricane/i;
   var TOPICS = [
-    ["conflict", "Conflict", /war|attack|missile|strike|bomb|troop|ceasefire|killed|invasion|airstrike/i, "#e23b2f"],
+    ["conflict", "Conflict", /war|attack|missile|strike|bomb|troop|ceasefire|killed|invasion|airstrike|osint/i, "#e23b2f"],
     ["disaster", "Disaster", /flood|cyclone|hurricane|earthquake|wildfire|landslide|storm/i, "#ff9f43"],
-    ["markets", "Markets", /oil|market|stock|inflation|tariff|opec|bank|shares|gold/i, "#3ddc97"],
     ["politics", "Politics", /election|president|minister|parliament|vote|sanction|court/i, "#7aa2ff"]
   ];
   var LAYERS = { conflict: true, disaster: true, markets: true, politics: true, quake: true };
@@ -399,31 +392,34 @@ try {
   var FEEDS = [
     ["https://feeds.bbci.co.uk/news/world/rss.xml", "BBC World", "world"],
     ["https://www.aljazeera.com/xml/rss/all.xml", "Al Jazeera", "world"],
-    ["https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en", "World wires", "world"],
-    ["https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", "Top stories", "world"],
-    ["https://news.google.com/rss/search?q=Ukraine+OR+Russia+when:2d&hl=en-US&gl=US&ceid=US:en", "Europe desk", "world"],
-    ["https://news.google.com/rss/search?q=Gaza+OR+Israel+OR+Iran+when:2d&hl=en-US&gl=US&ceid=US:en", "Middle East", "world"],
-    ["https://news.google.com/rss/search?q=Africa+when:2d&hl=en-US&gl=US&ceid=US:en", "Africa", "world"],
-    ["https://news.google.com/rss/search?q=China+OR+Taiwan+when:2d&hl=en-US&gl=US&ceid=US:en", "Asia", "world"],
-    ["https://feeds.bbci.co.uk/news/business/rss.xml", "BBC Business", "finance"],
-    ["https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en", "Markets", "finance"],
-    ["https://news.google.com/rss/search?q=oil+OR+OPEC+OR+gold+when:2d&hl=en-US&gl=US&ceid=US:en", "Commodities", "finance"],
-    ["https://feeds.bbci.co.uk/news/technology/rss.xml", "BBC Tech", "tech"],
-    ["https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en", "Technology", "tech"],
-    ["https://www.bleepingcomputer.com/feed/", "BleepingComputer", "cyber"],
-    ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "BBC Science", "science"],
-    ["https://news.google.com/rss/search?q=climate+OR+hurricane+OR+flood+when:3d&hl=en-US&gl=US&ceid=US:en", "Climate", "science"],
+    ["https://news.google.com/rss/search?q=site:reuters.com+world+when:1d&hl=en-US&gl=US&ceid=US:en", "Reuters", "world"],
+    ["https://news.google.com/rss/search?q=site:apnews.com+when:1d&hl=en-US&gl=US&ceid=US:en", "AP", "world"],
     ["https://www.theguardian.com/world/rss", "Guardian", "world"],
     ["https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "New York Times", "world"],
+    ["https://feeds.bbci.co.uk/news/world/middle_east/rss.xml", "BBC Middle East", "world"],
+    ["https://feeds.bbci.co.uk/news/world/africa/rss.xml", "BBC Africa", "world"],
     ["https://www.france24.com/en/rss", "France 24", "world"],
-    ["https://feeds.skynews.com/feeds/rss/world.xml", "Sky News", "world"]
+    ["https://feeds.skynews.com/feeds/rss/world.xml", "Sky News", "world"],
+    ["https://rss.dw.com/rdf/rss-en-world", "DW", "world"],
+    ["https://news.un.org/feed/subscribe/en/news/all/rss.xml", "UN News", "world"],
+    ["https://news.google.com/rss/search?q=site:cnn.com+world+when:1d&hl=en-US&gl=US&ceid=US:en", "CNN", "world"],
+    ["https://news.google.com/rss/search?q=site:kyivindependent.com+when:2d&hl=en-US&gl=US&ceid=US:en", "Kyiv Independent", "world"],
+    ["https://www.twz.com/feed", "The War Zone", "osint"],
+    ["https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml", "Defense News", "osint"],
+    ["https://www.defenseone.com/rss/all/", "Defense One", "osint"],
+    ["https://www.longwarjournal.org/feed", "Long War Journal", "osint"],
+    ["https://www.oryxspioenkop.com/feeds/posts/default?alt=rss", "Oryx", "osint"],
+    ["https://news.google.com/rss/search?q=site:bellingcat.com+when:14d&hl=en-US&gl=US&ceid=US:en", "Bellingcat", "osint"],
+    ["https://news.google.com/rss/search?q=site:understandingwar.org+when:7d&hl=en-US&gl=US&ceid=US:en", "ISW", "osint"],
+    ["https://news.google.com/rss/search?q=(OSINT+OR+%22open-source+intelligence%22)+(Ukraine+OR+Gaza+OR+Sudan+OR+Yemen+OR+Iran+OR+strike)+when:1d&hl=en-US&gl=US&ceid=US:en", "X OSINT", "osint"]
   ];
   try {
     var savedLive = localStorage.getItem("elohim-live");
     if (savedLive === "youtube") savedLive = "cnn";
     if (CATALOG.some(function (row) { return row.key === savedLive; })) liveChannel = savedLive;
   } catch (e) {}
-  if (["map", "news", "live"].indexOf(state.view) < 0) state.view = "news";
+    if (["map", "news", "live"].indexOf(state.view) < 0) state.view = "news";
+    state.variant = "world";
 
   function save() {
     localStorage.setItem("elohim-monitor", JSON.stringify({ theme: state.theme, variant: state.variant, view: state.view }));
@@ -563,9 +559,6 @@ try {
     rows = rows.filter(function (item) { return matchQuery(item.title + " " + item.source); });
     var v = state.variant;
     if (v === "happy") rows = rows.filter(function (item) { return !GRIM.test(item.title); });
-    else if (v === "tech") rows = rows.filter(function (item) { return item.desk === "tech" || item.desk === "cyber"; });
-    else if (v === "finance" || v === "commodity") rows = rows.filter(function (item) { return item.desk === "finance"; });
-    else if (v === "energy") rows = rows.filter(function (item) { return /energy|oil|gas|power|climate|solar|grid|opec/i.test(item.title) || item.desk === "science"; });
     if (newsTopic !== "all") rows = rows.filter(function (item) { return topicOf(item.title) === newsTopic; });
     return rows;
   }
@@ -632,14 +625,12 @@ try {
     document.documentElement.dataset.theme = state.theme;
     document.getElementById("app").dataset.view = state.view;
     var variants = document.getElementById("variants");
-    variants.innerHTML = VARIANTS.map(function (v) {
-      return '<button type="button" data-variant="' + v[0] + '"' + (state.variant === v[0] ? ' class="on"' : "") + ">" + v[1] + "</button>";
-    }).join("");
+    if (variants) variants.innerHTML = "";
     document.querySelectorAll("#dock button").forEach(function (btn) {
       btn.classList.toggle("on", btn.getAttribute("data-view") === state.view);
     });
     var age = data && data.updated ? when(data.updated) : "";
-    document.getElementById("status").innerHTML = "<b>Live</b> · " + (age && age !== "now" ? esc(age) + " ago" : "Just now") + " · " + esc(state.variant);
+    document.getElementById("status").innerHTML = "<b>Live</b> · " + (age && age !== "now" ? esc(age) + " ago" : "Just now") + " · World";
     document.querySelector("#brief p").textContent = brief();
     paintNews();
     var quotes = quotesFor();
@@ -711,8 +702,8 @@ try {
     var signature = liveChannel + "|" + stream.id;
     if (root.dataset.sig === signature) return;
     root.dataset.sig = signature;
-    var src = "https://www.youtube.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1";
-    root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    var src = "https://www.youtube-nocookie.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=https://www.youtube-nocookie.com";
+    root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>';
     var muteBtn = document.getElementById("liveMute");
     if (muteBtn) muteBtn.textContent = liveMuted ? "Sound" : "Mute";
     setTimeout(function () { ytCommand(liveMuted ? "mute" : "unMute"); }, 700);
@@ -761,13 +752,19 @@ try {
     }).catch(function () {});
   }
   function alertStory() {
-    var rows = (data && data.news) || [];
+    var rows = ((data && data.news) || []).slice().sort(function (a, b) {
+      return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
+    });
     var seen = "";
     try { seen = localStorage.getItem("elohim-pager-seen") || ""; } catch (e) {}
+    var grim = [];
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i].link !== seen && GRIM.test(rows[i].title)) return rows[i];
+      if (GRIM.test(rows[i].title)) grim.push(rows[i]);
     }
-    return null;
+    for (var j = 0; j < grim.length; j++) {
+      if (grim[j].link !== seen) return grim[j];
+    }
+    return grim[0] || null;
   }
   var pagerClosed = false;
   function paintPager() {
@@ -792,10 +789,37 @@ try {
     render();
     if (map) map.flyTo([lat, lon], 4, { duration: 0.8 });
   }
-  async function readText(url) {
-    var res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error(String(res.status));
-    return res.text();
+  var netWait = {};
+  var netSeq = 0;
+  window.__net = function (token, body, err) {
+    var job = netWait[token];
+    if (!job) return;
+    delete netWait[token];
+    clearTimeout(job.timer);
+    if (err) job.reject(new Error(err));
+    else job.resolve(body || "");
+  };
+  function readText(url) {
+    if (window.Android && Android.net) {
+      return new Promise(function (resolve, reject) {
+        var token = "n" + (++netSeq);
+        var timer = setTimeout(function () {
+          delete netWait[token];
+          reject(new Error("timeout"));
+        }, 12000);
+        netWait[token] = { resolve: resolve, reject: reject, timer: timer };
+        try { Android.net(url, token); }
+        catch (e) {
+          clearTimeout(timer);
+          delete netWait[token];
+          reject(e);
+        }
+      });
+    }
+    return fetch(url, { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.text();
+    });
   }
   function parseItems(xml, source, desk) {
     return xml.split(/<item[\s>]/i).slice(1, 14).map(function (chunk) {
@@ -830,6 +854,7 @@ try {
       seen[key] = true;
       return true;
     });
+    data.news.sort(function (a, b) { return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0); });
     var sources = {};
     data.news.forEach(function (item) { if (item.source) sources[item.source] = true; });
     data.sources = Object.keys(sources);
@@ -850,6 +875,7 @@ try {
     var briefNode = document.querySelector("#brief p");
     if (briefNode) briefNode.textContent = brief();
     paintNews();
+    paintPager();
     if (state.view === "map") paintMap();
   }
   async function loadQuakes() {
@@ -863,43 +889,81 @@ try {
       if (state.view === "map") paintMap();
     } catch (e) {}
   }
-  async function load() {
-    document.getElementById("status").innerHTML = "<b>Live</b> · Reading the feeds";
-    pagerClosed = false;
-    var kept = data;
-    var api = null;
+  async function loadGdacs() {
     try {
-      var res = await fetch("/api/monitor", { cache: "no-store" });
-      if (res.ok) api = await res.json();
+      var xml = await readText("https://www.gdacs.org/xml/rss.xml");
+      if (!data) data = emptyDesk();
+      data.disasters = xml.split(/<item[\s>]/i).slice(1, 10).map(function (chunk) {
+        function pick(name) {
+          var m = chunk.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">", "i"));
+          return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").trim() : "";
+        }
+        var lat = chunk.match(/<geo:lat>([^<]+)/i);
+        var lon = chunk.match(/<geo:long>([^<]+)/i);
+        return { title: pick("title"), link: pick("link"), date: pick("pubDate"), lat: lat ? parseFloat(lat[1]) : null, lon: lon ? parseFloat(lon[1]) : null };
+      }).filter(function (item) { return item.title; });
+      if (state.view === "map") paintMap();
     } catch (e) {}
-    data = api || emptyDesk();
-    if (!api && kept) {
-      data.markets = kept.markets || [];
-      data.crypto = kept.crypto || [];
-      data.fx = kept.fx || [];
-      data.climate = kept.climate || [];
-      data.disasters = kept.disasters || [];
-      data.quakes = kept.quakes || [];
+  }
+  var refreshing = false;
+  async function load(opts) {
+    if (refreshing) return;
+    refreshing = true;
+    if (opts && opts.reopen) pagerClosed = false;
+    state.variant = "world";
+    if (!data) data = emptyDesk();
+    document.getElementById("status").innerHTML = "<b>Live</b> · Refreshing world news";
+    render();
+    var incoming = [];
+    var seen = {};
+    function add(rows) {
+      rows.forEach(function (item) {
+        var key = item.link || item.title;
+        if (!key || seen[key]) return;
+        seen[key] = true;
+        incoming.push(item);
+      });
     }
-    feedAt = 0;
-    newsLimit = 16;
-    render();
-    await pullMore();
-    loadQuakes();
-    render();
-    pullMore();
+    function publish() {
+      if (!incoming.length) return;
+      incoming.sort(function (a, b) { return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0); });
+      data.news = incoming.slice(0, 240);
+      data.updated = new Date().toISOString();
+      var sources = {};
+      data.news.forEach(function (item) { if (item.source) sources[item.source] = true; });
+      data.sources = Object.keys(sources);
+      try { localStorage.setItem("elohim-monitor-data", JSON.stringify(data)); } catch (e) {}
+      paintNews();
+      paintPager();
+      var briefNode = document.querySelector("#brief p");
+      if (briefNode) briefNode.textContent = brief();
+      document.getElementById("status").innerHTML = "<b>Live</b> · Just now · World";
+      if (state.view === "map") paintMap();
+    }
+    try {
+      var first = FEEDS.slice(0, 6);
+      feedAt = first.length;
+      newsLimit = 18;
+      var batches = await Promise.all(first.map(readFeed));
+      batches.forEach(add);
+      publish();
+      refreshing = false;
+      if (!incoming.length) {
+        document.getElementById("status").innerHTML = "<b>Live</b> · The wires did not answer. Showing the last copy.";
+      }
+      loadQuakes();
+      loadGdacs();
+      pullMore();
+    } catch (e) {
+      refreshing = false;
+      document.getElementById("status").innerHTML = "<b>Live</b> · The wires did not answer. Showing the last copy.";
+    }
   }
   function settings() {
     var sheet = document.getElementById("sheet");
     document.getElementById("themeList").innerHTML = THEMES.map(function (t) {
       return '<button type="button" data-theme-pick="' + t + '"' + (state.theme === t ? ' class="on"' : "") + "><i></i>" + THEME_NAME[t] + "</button>";
     }).join("");
-    document.getElementById("deskList").innerHTML = VARIANTS.map(function (v) {
-      return '<button type="button" data-desk="' + v[0] + '"' + (state.variant === v[0] ? ' class="on"' : "") + ">" + v[1] + "</button>";
-    }).join("");
-    var link = document.getElementById("browserLink");
-    if (location.protocol === "http:" || location.protocol === "https:") link.innerHTML = '<a href="/browser/index.html">Open Elohim browser</a>';
-    else link.textContent = "";
     sheet.hidden = false;
   }
   window.monitorBack = function () {
@@ -919,7 +983,7 @@ try {
   };
   document.getElementById("menuBtn").onclick = settings;
   document.getElementById("closeSheet").onclick = function () { document.getElementById("sheet").hidden = true; };
-  document.getElementById("refresh").onclick = load;
+  document.getElementById("refresh").onclick = function () { load({ reopen: true }); };
   document.getElementById("variants").onclick = function (event) {
     var btn = event.target.closest("button");
     if (!btn) return;
@@ -1035,9 +1099,9 @@ try {
   ensureMap();
   render();
   refreshLiveIds();
-  load();
-  timer = setInterval(load, 180000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+  load({ reopen: true });
+  timer = setInterval(function () { load({ reopen: false }); }, 180000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load({ reopen: false }); });
 })();
 </script>
 </body>

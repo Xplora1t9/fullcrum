@@ -22,6 +22,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 public class MainActivity extends Activity {
     private WebView view;
     private View customView;
@@ -167,6 +174,60 @@ public class MainActivity extends Activity {
                 notifyPager(safeTitle, safeLink);
             });
         }
+
+        @JavascriptInterface
+        public void net(String url, String token) {
+            new Thread(() -> {
+                String body = "";
+                String err = "";
+                HttpURLConnection conn = null;
+                try {
+                    if (!allowed(url)) throw new IllegalArgumentException("blocked");
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", "ElohimMonitor/1.8");
+                    conn.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, application/json, */*");
+                    int code = conn.getResponseCode();
+                    InputStream in = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+                    if (code < 200 || code >= 300) err = String.valueOf(code);
+                    else if (in != null) {
+                        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                        byte[] chunk = new byte[8192];
+                        int n;
+                        int cap = 500000;
+                        while ((n = in.read(chunk)) != -1 && buf.size() < cap) buf.write(chunk, 0, n);
+                        body = buf.toString("UTF-8");
+                    }
+                } catch (Exception ignored) {
+                    err = "fail";
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+                String js = "window.__net&&window.__net(" + JSONObject.quote(token == null ? "" : token) + ","
+                        + JSONObject.quote(body) + "," + JSONObject.quote(err) + ")";
+                runOnUiThread(() -> view.evaluateJavascript(js, null));
+            }).start();
+        }
+    }
+
+    private static boolean allowed(String raw) {
+        if (raw == null) return false;
+        Uri uri = Uri.parse(raw);
+        if (uri == null || !"https".equals(uri.getScheme())) return false;
+        String host = uri.getHost();
+        if (host == null) return false;
+        String[] hosts = new String[]{
+                "feeds.bbci.co.uk", "www.aljazeera.com", "news.google.com",
+                "www.theguardian.com", "rss.nytimes.com", "www.france24.com",
+                "feeds.skynews.com", "rss.dw.com", "news.un.org",
+                "www.twz.com", "www.defensenews.com", "www.defenseone.com",
+                "www.oryxspioenkop.com", "api.rss2json.com", "earthquake.usgs.gov",
+                "www.gdacs.org", "www.longwarjournal.org", "foreignpolicy.com"
+        };
+        for (String item : hosts) if (item.equals(host)) return true;
+        return false;
     }
 
     @Override

@@ -61,8 +61,10 @@ const DESK_PATCH = `
         next = next.replace("www.youtube.com/embed", "www.youtube-nocookie.com/embed");
         next = next.replace("youtube.com/embed", "youtube-nocookie.com/embed");
       }
-      if (next.indexOf("origin=") < 0) {
-        next += (next.indexOf("?") >= 0 ? "&" : "?") + "origin=" + encodeURIComponent(location.origin || "http://127.0.0.1");
+      if (next.indexOf("origin=") >= 0) {
+        next = next.replace(/([?&])origin=[^&]*/g, "$1origin=" + encodeURIComponent("https://www.youtube-nocookie.com"));
+      } else {
+        next += (next.indexOf("?") >= 0 ? "&" : "?") + "origin=" + encodeURIComponent("https://www.youtube-nocookie.com");
       }
       if (next !== src) frame.setAttribute("src", next);
     }
@@ -113,7 +115,7 @@ function createWindow(port) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
+      sandbox: false,
       webSecurity: false,
       allowRunningInsecureContent: true,
       preload: path.join(__dirname, "preload.js"),
