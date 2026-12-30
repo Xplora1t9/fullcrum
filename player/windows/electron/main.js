@@ -225,12 +225,12 @@ function createWindow() {
 app.whenReady().then(() => {
   protocol.handle("media", (request) => {
     let pathname = decodeURIComponent(new URL(request.url).pathname);
-    if (process.platform === "win32" && /^\\/[A-Za-z]:\\//.test(pathname)) pathname = pathname.slice(1);
+    if (process.platform === "win32" && /^\/[A-Za-z]:\//.test(pathname)) pathname = pathname.slice(1);
     return net.fetch(pathToFileURL(pathname).toString(), { headers: request.headers });
   });
 
   ipcMain.handle("net-json", async (_event, url) => {
-  if (typeof url !== "string" || !/^https:\\/\\/(lrclib\\.net|itunes\\.apple\\.com|en\\.wikipedia\\.org|musicbrainz\\.org|api\\.lyrics\\.ovh)\\//.test(url)) return "";
+  if (typeof url !== "string" || !/^https:\/\/(lrclib\.net|itunes\.apple\.com|en\.wikipedia\.org|musicbrainz\.org|api\.lyrics\.ovh)\//.test(url)) return "";
   try {
     const res = await net.fetch(url, { headers: { "user-agent": "Elohim777Player/1.6" } });
     return await res.text();
