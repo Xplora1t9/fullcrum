@@ -184,7 +184,10 @@ public class PlaybackService extends Service {
                 MainActivity.command("seek:" + pos);
             }
         });
-        session.setPlaybackToLocal(AudioManager.STREAM_MUSIC);
+        session.setPlaybackToLocal(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build());
         session.setActive(true);
         tick.post(ticker);
         IntentFilter screens = new IntentFilter();
