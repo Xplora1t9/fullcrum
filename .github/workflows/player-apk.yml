@@ -48,12 +48,11 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-android-1.9
-          name: Elohim 777 Player 1.9 for Android
+          tag_name: player-android-1.10
+          name: Elohim 777 Player 1.10 for Android
           body: |
-            Version 1.9.
-            Day theme: the song list is the same white as the top bar.
-            While a song plays, the title and artist sit on a bar. Slide that bar up for the queue.
-            Swipe a song left to delete it from the phone, right to add it to a playlist.
-            The mixer fits the phone width and does not slide sideways.
+            Version 1.10.
+            While a song is playing, the bottom bar no longer covers the volume or Analyze.
+            Volume is on its own row. Analyze is a button under it.
+            The queue opens from the Queue button, or by sliding up the bar on the song list.
           files: elohim777-player.apk

@@ -247,6 +247,11 @@
     .stage{order:1; padding:20px 20px 12px; flex:1; min-height:0; overflow-y:auto;}
     .sidebar{order:2; flex:1; height:auto; min-height:0; overflow:hidden; border-right:none; border-top:1px solid var(--line);}
     .visual-wrap{width:min(180px, 46vw); height:min(180px, 46vw);}
+    body.mode-now .stage{justify-content:flex-start; padding-bottom:calc(28px + env(safe-area-inset-bottom));}
+    body.mode-now .lower-row{display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%;}
+    body.mode-now .vol-wrap{width:100%; grid-column:1 / -1; min-height:44px;}
+    body.mode-now #openAnalyze, body.mode-now #openQueue{min-height:48px; width:100%;}
+    .vscroll{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
     body.mode-now .now-title{display:block; margin-top:12px; font-size:22px; color:var(--parchment);}
     body.mode-now .now-sub{display:block;}
     .transport{margin-top:18px;}
@@ -506,7 +511,7 @@
         <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dd3e0"/><stop offset="1" stop-color="#5b7fd6"/></linearGradient>
       </defs>
     </svg>
-    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.9</div></div>
+    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.10</div></div>
   </div>
   <div class="head-actions">
     <button class="load-btn" id="pickFolder">
