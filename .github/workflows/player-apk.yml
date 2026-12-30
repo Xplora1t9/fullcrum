@@ -48,11 +48,11 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-android-1.10
-          name: Elohim 777 Player 1.10 for Android
+          tag_name: player-android-1.11
+          name: Elohim 777 Player 1.11 for Android
           body: |
-            Version 1.10.
-            While a song is playing, the bottom bar no longer covers the volume or Analyze.
-            Volume is on its own row. Analyze is a button under it.
-            The queue opens from the Queue button, or by sliding up the bar on the song list.
+            Version 1.11.
+            Pause, play, previous and next work from the notification shade.
+            Each song gets its own cover.
+            Options has the Elohim lock screen. It comes up when the phone locks during playback. The twin suns carry a watch hand, with play, pause, skip and seek.
           files: elohim777-player.apk

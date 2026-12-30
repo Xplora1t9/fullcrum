@@ -511,7 +511,7 @@
         <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dd3e0"/><stop offset="1" stop-color="#5b7fd6"/></linearGradient>
       </defs>
     </svg>
-    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.10</div></div>
+    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.11</div></div>
   </div>
   <div class="head-actions">
     <button class="load-btn" id="pickFolder">
@@ -652,7 +652,9 @@
     </section>
     <section class="set-block">
       <h2>Lock screen and notification</h2>
-      <p class="set-note">While a song is loaded, Android shows play, pause, previous and next on the lock screen and in the notification shade. Seeking on the lock screen moves through the track.</p>
+      <p class="set-note">Pause, play, previous and next work in the notification shade. Each song gets its own cover. Turn on the Elohim lock screen and it appears when the phone locks while music is playing. The twin suns carry a watch hand. Play, pause, skip and seek are on that screen.</p>
+      <label class="set-row">Elohim lock screen<input type="checkbox" id="lockScreen" checked></label>
+      <div class="set-row"><span>Open it now</span><button class="load-btn ghost" id="showLock" type="button">Show lock screen</button></div>
     </section>
     <section class="set-block">
       <h2>Themes</h2>
@@ -1339,7 +1341,8 @@
     if(NATIVE && t.saf != null && window.Android && window.Android.playUri){
       window._native = true;
       try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch(err){}
-      window.Android.playUri(String(t.saf), t.title || '', !!autoplay);
+      window.Android.playUri(String(t.saf), prettyTitle(t.title), !!autoplay);
+      if(window.Android.setTrack) window.Android.setTrack(prettyTitle(t.title), t.artist || '');
       window._nativeReady = true;
       window._nativePlaying = !!autoplay;
       $('#playIcon').innerHTML = autoplay ? PATH_PAUSE : PATH_PLAY;
@@ -2301,6 +2304,13 @@
   }
   $('#openSettings').addEventListener('click', () => { fillCodecs(); $('#pageSettings').classList.add('on'); });
   $('#closeSettings').addEventListener('click', () => $('#pageSettings').classList.remove('on'));
+  if(NATIVE && window.Android && window.Android.setLockScreen){
+    const lockBox = $('#lockScreen');
+    try{ lockBox.checked = !!window.Android.lockScreenOn(); }catch(e){}
+    lockBox.addEventListener('change', () => { try{ window.Android.setLockScreen(lockBox.checked); }catch(e){} });
+    const showLock = $('#showLock');
+    if(showLock) showLock.addEventListener('click', () => { try{ window.Android.showLockScreen(); }catch(e){} });
+  }
   pushScan();
   fillCodecs();
 

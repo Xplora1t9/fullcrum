@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
+import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
@@ -21,6 +22,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 
 public class PlaybackService extends Service {
 
@@ -32,6 +34,7 @@ public class PlaybackService extends Service {
     public static final String ACTION_SEEK = "com.elohim777.player.SEEK";
     public static final String ACTION_OPEN = "com.elohim777.player.OPEN";
     public static final String ACTION_STATE = "com.elohim777.player.STATE";
+    public static final String ACTION_META = "com.elohim777.player.META";
 
     private static final String CHANNEL = "playback";
     private static final int NOTIF_ID = 777;
@@ -39,8 +42,10 @@ public class PlaybackService extends Service {
     static volatile boolean running = false;
     static volatile boolean playing = false;
     static volatile String title = "Elohim 777";
+    static volatile String artist = "Elohim 777";
     static volatile long position;
     static volatile long duration;
+    static volatile Bitmap art;
 
     private MediaPlayer player;
     private MediaSession session;
@@ -49,6 +54,8 @@ public class PlaybackService extends Service {
     private final Handler tick = new Handler(Looper.getMainLooper());
     private boolean noisyRegistered;
     private boolean foregrounded;
+    private boolean screenRegistered;
+    private String artKey = "";
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -62,8 +69,18 @@ public class PlaybackService extends Service {
                     playing = false;
                 }
                 MainActivity.clock(position, duration, playing);
+                pushState();
             }
             tick.postDelayed(this, 500);
+        }
+    };
+
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || !playing || !lockWanted(PlaybackService.this)) return;
+            String a = intent.getAction();
+            if (Intent.ACTION_SCREEN_ON.equals(a) && locked()) showLock(PlaybackService.this);
         }
     };
 
@@ -112,8 +129,22 @@ public class PlaybackService extends Service {
         launch(c, i);
     }
 
-    static void stop(Context c) {
-        c.stopService(new Intent(c, PlaybackService.class));
+    static void meta(Context c, String track, String who) {
+        Intent i = new Intent(c, PlaybackService.class).setAction(ACTION_META);
+        i.putExtra("title", track == null ? "" : track);
+        i.putExtra("artist", who == null ? "" : who);
+        launch(c, i);
+    }
+
+    static boolean lockWanted(Context c) {
+        return c.getSharedPreferences("elohim", MODE_PRIVATE).getBoolean("lockScreen", true);
+    }
+
+    static void showLock(Context c) {
+        if (!lockWanted(c)) return;
+        Intent i = new Intent(c, LockScreenActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { c.startActivity(i); } catch (Exception ignored) {}
     }
 
     private static void launch(Context c, Intent i) {
@@ -133,19 +164,37 @@ public class PlaybackService extends Service {
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
                 | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { dispatch("play"); }
-            @Override public void onPause() { dispatch("pause"); }
+            @Override public void onPlay() {
+                boolean had = player != null;
+                resumePlayer();
+                if (had) MainActivity.command("play");
+            }
+            @Override public void onPause() {
+                pausePlayer();
+                MainActivity.command("pause");
+            }
             @Override public void onSkipToNext() { dispatch("next"); }
             @Override public void onSkipToPrevious() { dispatch("prev"); }
             @Override public void onSeekTo(long pos) {
+                position = pos;
                 if (player != null) {
                     try { player.seekTo((int) pos); } catch (Exception ignored) {}
                 }
+                pushState();
                 MainActivity.command("seek:" + pos);
             }
         });
+        session.setPlaybackToLocal(AudioManager.STREAM_MUSIC);
         session.setActive(true);
         tick.post(ticker);
+        IntentFilter screens = new IntentFilter();
+        screens.addAction(Intent.ACTION_SCREEN_OFF);
+        screens.addAction(Intent.ACTION_SCREEN_ON);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, screens, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screen, screens);
+            screenRegistered = true;
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -163,10 +212,19 @@ public class PlaybackService extends Service {
             openUri(uri, start);
         } else if (ACTION_PLAY.equals(action)) {
             resumePlayer();
+            if (player != null) MainActivity.command("play");
         } else if (ACTION_PAUSE.equals(action)) {
             pausePlayer();
+            MainActivity.command("pause");
         } else if (ACTION_TOGGLE.equals(action)) {
-            if (playing) pausePlayer(); else resumePlayer();
+            if (playing) {
+                pausePlayer();
+                MainActivity.command("pause");
+            } else {
+                boolean had = player != null;
+                resumePlayer();
+                if (had) MainActivity.command("play");
+            }
         } else if (ACTION_NEXT.equals(action)) {
             dispatch("next");
         } else if (ACTION_PREV.equals(action)) {
@@ -177,11 +235,21 @@ public class PlaybackService extends Service {
                 try { player.seekTo((int) pos); } catch (Exception ignored) {}
             }
         } else if (ACTION_STATE.equals(action)) {
-            playing = intent.getBooleanExtra("playing", false);
+            if (player == null) {
+                String t = intent.getStringExtra("title");
+                if (t != null && !t.isEmpty()) title = t;
+                playing = intent.getBooleanExtra("playing", playing);
+                position = intent.getLongExtra("pos", position);
+                duration = intent.getLongExtra("dur", duration);
+            }
+            updateSession();
+            ensureForeground();
+        } else if (ACTION_META.equals(action)) {
             String t = intent.getStringExtra("title");
+            String a = intent.getStringExtra("artist");
             if (t != null && !t.isEmpty()) title = t;
-            position = intent.getLongExtra("pos", position);
-            duration = intent.getLongExtra("dur", duration);
+            artist = (a == null || a.isEmpty()) ? "Elohim 777" : a;
+            ensureArt();
             updateSession();
             ensureForeground();
         }
@@ -209,6 +277,7 @@ public class PlaybackService extends Service {
                 }
                 updateSession();
                 ensureForeground();
+                if (playing && locked()) showLock(PlaybackService.this);
             });
             player.setOnCompletionListener(mp -> {
                 playing = false;
@@ -301,11 +370,22 @@ public class PlaybackService extends Service {
 
     private void updateSession() {
         if (session == null) return;
+        ensureArt();
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Elohim 777")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null ? "Elohim 777" : artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Elohim 777")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, Math.max(0, duration))
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, art)
                 .build());
+        pushState();
+        MiniPlayerWidget.push(this);
+        MixerWidget.push(this);
+    }
+
+    private void pushState() {
+        if (session == null) return;
         int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
@@ -313,8 +393,21 @@ public class PlaybackService extends Service {
                         | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
                 .setState(state, position, playing ? 1f : 0f)
                 .build());
-        MiniPlayerWidget.push(this);
-        MixerWidget.push(this);
+    }
+
+    private void ensureArt() {
+        String key = (title == null ? "" : title) + "|" + (artist == null ? "" : artist);
+        if (key.equals(artKey) && art != null) return;
+        artKey = key;
+        art = AlbumArt.make(title, artist);
+    }
+
+    private boolean locked() {
+        android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        boolean screenOff = pm != null && !pm.isInteractive();
+        boolean key = km != null && km.isKeyguardLocked();
+        return key || screenOff;
     }
 
     private void ensureForeground() {
@@ -346,14 +439,17 @@ public class PlaybackService extends Service {
         PendingIntent openPi = PendingIntent.getActivity(this, 1, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        ensureArt();
         int playIcon = playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
         String playLabel = playing ? "Pause" : "Play";
         String playAction = playing ? ACTION_PAUSE : ACTION_PLAY;
+        String who = artist == null || artist.isEmpty() ? "Elohim 777" : artist;
 
         return new Notification.Builder(this, CHANNEL)
                 .setContentTitle(title)
-                .setContentText(playing ? "Playing" : "Paused")
+                .setContentText(who)
                 .setSmallIcon(android.R.drawable.ic_media_play)
+                .setLargeIcon(art)
                 .setContentIntent(openPi)
                 .setOngoing(playing)
                 .setOnlyAlertOnce(true)
@@ -396,6 +492,10 @@ public class PlaybackService extends Service {
         if (noisyRegistered) {
             try { unregisterReceiver(noisy); } catch (Exception ignored) {}
             noisyRegistered = false;
+        }
+        if (screenRegistered) {
+            try { unregisterReceiver(screen); } catch (Exception ignored) {}
+            screenRegistered = false;
         }
         if (player != null) {
             try { player.release(); } catch (Exception ignored) {}

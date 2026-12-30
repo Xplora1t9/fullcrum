@@ -5,4 +5,10 @@
         <item name="android:navigationBarColor">#0A0A12</item>
         <item name="android:windowBackground">#0A0A12</item>
     </style>
+    <style name="LockTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">#070B14</item>
+        <item name="android:statusBarColor">#070B14</item>
+        <item name="android:navigationBarColor">#070B14</item>
+    </style>
 </resources>

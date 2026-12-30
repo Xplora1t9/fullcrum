@@ -164,6 +164,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && !pm.isInteractive() && PlaybackService.playing) {
+            PlaybackService.showLock(this);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         if (front == this) front = null;
         super.onDestroy();
@@ -282,6 +291,30 @@ public class MainActivity extends Activity {
             if ("play".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_PLAY);
             else if ("pause".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_PAUSE);
             else if ("toggle".equals(cmd)) PlaybackService.command(MainActivity.this, PlaybackService.ACTION_TOGGLE);
+        }
+
+        @JavascriptInterface
+        public void setTrack(String title, String artist) {
+            PlaybackService.meta(MainActivity.this, title == null ? "" : title, artist == null ? "" : artist);
+        }
+
+        @JavascriptInterface
+        public void setLockScreen(boolean on) {
+            getSharedPreferences("elohim", MODE_PRIVATE).edit().putBoolean("lockScreen", on).apply();
+        }
+
+        @JavascriptInterface
+        public boolean lockScreenOn() {
+            return PlaybackService.lockWanted(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void showLockScreen() {
+            ui.post(() -> {
+                Intent i = new Intent(MainActivity.this, LockScreenActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(i);
+            });
         }
 
         @JavascriptInterface
