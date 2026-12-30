@@ -48,11 +48,12 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-android-1.8.1
-          name: Elohim 777 Player 1.8.1 for Android
+          tag_name: player-android-1.9
+          name: Elohim 777 Player 1.9 for Android
           body: |
-            Version 1.8.1.
-            Day theme: desk mixer uses light colors so knobs and meters stay readable.
-            Phone Options: the full Yamaha CT-80S strip scales down to fit the screen.
-            Home widget: long-press the home screen and add Elohim 777 Mixer — L/R meters move while a song plays.
+            Version 1.9.
+            Day theme: the song list is the same white as the top bar.
+            While a song plays, the title and artist sit on a bar. Slide that bar up for the queue.
+            Swipe a song left to delete it from the phone, right to add it to a playlist.
+            The mixer fits the phone width and does not slide sideways.
           files: elohim777-player.apk

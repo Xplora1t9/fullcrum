@@ -40,15 +40,16 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: player-windows-1.8.1
+          name: player-windows-1.9
           path: ${{ runner.temp }}/out/*.exe
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-windows-1.8.1
-          name: Elohim 777 Player 1.8.1 for Windows
+          tag_name: player-windows-1.9
+          name: Elohim 777 Player 1.9 for Windows
           body: |
-            Version 1.8.1 for Windows 8 and Windows 11.
-            Day-theme desk mixer contrast and the same desk as the phone build.
+            Version 1.9 for Windows.
+            Day theme list is white. Title and artist show while a song plays.
+            Slide the bar up for the queue. The mixer fits the window and does not slide sideways.
           files: ${{ runner.temp }}/out/*.exe

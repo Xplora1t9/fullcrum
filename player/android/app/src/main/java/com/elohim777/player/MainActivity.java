@@ -1,7 +1,7 @@
 package com.elohim777.player;
 
 import android.Manifest;
-import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -37,6 +37,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILES = 2;
     private static final int REQ_NOTIF = 3;
     private static final int REQ_MEDIA = 4;
+    private static final int REQ_DELETE = 5;
     private static final int SCAN_CAP = 4000;
 
     static volatile MainActivity front;
@@ -62,6 +64,8 @@ public class MainActivity extends Activity {
     private final List<Uri> files = new ArrayList<>();
     private final List<String> mimes = new ArrayList<>();
     private final Map<String, Integer> indexByDoc = new HashMap<>();
+    private Uri pendingDeleteUri;
+    private boolean deleteAskedWrite;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -232,9 +236,25 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                         | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                         | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
                 startActivityForResult(i, REQ_TREE);
+            });
+        }
+
+        @JavascriptInterface
+        public void deleteUri(String index) {
+            ui.post(() -> {
+                try {
+                    int i = Integer.parseInt(index);
+                    Uri uri;
+                    synchronized (files) { uri = files.get(i); }
+                    pendingDeleteUri = uri;
+                    attemptDelete(uri);
+                } catch (Exception e) {
+                    reportDelete(false);
+                }
             });
         }
 
@@ -347,20 +367,26 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_TREE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri tree = data.getData();
-                try {
-                    getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (Exception ignored) { }
-                SharedPreferences p = getSharedPreferences("elohim", MODE_PRIVATE);
-                Set<String> trees = new HashSet<>(p.getStringSet("trees", new HashSet<String>()));
-                trees.add(tree.toString());
-                p.edit().putStringSet("trees", trees).apply();
+                keepTree(tree);
+                if (pendingDeleteUri != null) {
+                    Uri kill = pendingDeleteUri;
+                    attemptDelete(kill);
+                }
                 rescanAll();
+            } else if (pendingDeleteUri != null) {
+                pendingDeleteUri = null;
+                deleteAskedWrite = false;
+                reportDelete(false);
             }
         } else if (requestCode == REQ_FILES) {
             if (chooserCallback != null) {
                 chooserCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
                 chooserCallback = null;
             }
+        } else if (requestCode == REQ_DELETE) {
+            boolean ok = resultCode == RESULT_OK;
+            pendingDeleteUri = null;
+            reportDelete(ok);
         }
     }
 
@@ -379,6 +405,93 @@ public class MainActivity extends Activity {
             "(function(){try{return !!(window.playerBack&&window.playerBack());}catch(e){return false;}})()",
             value -> { if (!"true".equals(value)) moveTaskToBack(true); }
         );
+    }
+
+    private void keepTree(Uri tree) {
+        try {
+            getContentResolver().takePersistableUriPermission(tree,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception e) {
+            try {
+                getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) { }
+        }
+        SharedPreferences p = getSharedPreferences("elohim", MODE_PRIVATE);
+        Set<String> trees = new HashSet<>(p.getStringSet("trees", new HashSet<String>()));
+        trees.add(tree.toString());
+        p.edit().putStringSet("trees", trees).apply();
+    }
+
+    private void attemptDelete(Uri uri) {
+        if (uri == null) {
+            reportDelete(false);
+            return;
+        }
+        if (DocumentsContract.isDocumentUri(this, uri)) {
+            try {
+                boolean ok = DocumentsContract.deleteDocument(getContentResolver(), uri);
+                pendingDeleteUri = null;
+                deleteAskedWrite = false;
+                reportDelete(ok);
+            } catch (SecurityException se) {
+                if (deleteAskedWrite) {
+                    deleteAskedWrite = false;
+                    pendingDeleteUri = null;
+                    reportDelete(false);
+                } else {
+                    deleteAskedWrite = true;
+                    askWriteForDelete();
+                }
+            } catch (Exception e) {
+                pendingDeleteUri = null;
+                reportDelete(false);
+            }
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                PendingIntent pi = MediaStore.createDeleteRequest(
+                        getContentResolver(), Collections.singletonList(uri));
+                startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+            } catch (Exception e) {
+                pendingDeleteUri = null;
+                reportDelete(false);
+            }
+            return;
+        }
+        try {
+            int n = getContentResolver().delete(uri, null, null);
+            pendingDeleteUri = null;
+            reportDelete(n > 0);
+        } catch (Exception e) {
+            pendingDeleteUri = null;
+            reportDelete(false);
+        }
+    }
+
+    private void askWriteForDelete() {
+        if (web != null) {
+            web.evaluateJavascript("window.onDeleteNeedsFolder&&window.onDeleteNeedsFolder()", null);
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            startActivityForResult(i, REQ_TREE);
+        } catch (Exception e) {
+            pendingDeleteUri = null;
+            reportDelete(false);
+        }
+    }
+
+    private void reportDelete(boolean ok) {
+        ui.post(() -> {
+            if (web != null) {
+                web.evaluateJavascript("window.onTrackDeleted&&window.onTrackDeleted(" + ok + ")", null);
+            }
+        });
     }
 
     private void rescanAll() {

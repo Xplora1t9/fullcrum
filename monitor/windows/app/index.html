@@ -120,10 +120,15 @@ try {
     color:var(--ink); text-decoration:none; display:inline-flex; align-items:center;
   }
   #liveDesk { margin-top:4px; }
-  #stageLive { background:#05070d; border-radius:18px; overflow:hidden; }
-  #stageLive iframe {
+  #stageLive { background:#05070d; border-radius:18px; overflow:hidden; position:relative; width:100%; max-width:640px; }
+  #stageLive iframe, #stageLive webview {
     display:block; width:100%; max-width:100%; height:auto; aspect-ratio:16/9; border:0; background:#05070d;
   }
+  @media (min-width: 900px) {
+    #stageLive iframe, #stageLive webview { height:360px; }
+  }
+  #liveClick { position:absolute; inset:0; cursor:pointer; background:transparent; }
+  #stageLive:fullscreen #liveClick, #stageLive:-webkit-full-screen #liveClick { display:none; }
   .live-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   #liveFull, #liveMute, #manageChannels {
     min-height:44px; padding:0 16px; border-radius:999px; font-weight:600;
@@ -131,10 +136,11 @@ try {
   #liveFull { border:0; background:var(--accent); color:var(--accent-ink); }
   #liveMute, #manageChannels { border:1px solid var(--line); background:var(--field); color:var(--ink); }
   #stageLive:fullscreen, #stageLive:-webkit-full-screen {
-    width:100%; height:100%; border-radius:0; background:#000;
+    width:100%; max-width:none; height:100%; border-radius:0; background:#000;
   }
-  #stageLive:fullscreen iframe, #stageLive:-webkit-full-screen iframe {
-    width:100%; height:100%; min-height:0; aspect-ratio:auto;
+  #stageLive:fullscreen iframe, #stageLive:-webkit-full-screen iframe,
+  #stageLive:fullscreen webview, #stageLive:-webkit-full-screen webview {
+    width:100%; height:100%; min-height:0; max-height:none; aspect-ratio:auto;
   }
   @media (max-width: 720px) {
     #side { padding:12px 12px 28px; }
@@ -148,7 +154,8 @@ try {
     #app[data-view="live"] #live .empty,
     #app[data-view="live"] #live h2 { display:none; }
     #app[data-view="live"] #side { padding:8px; }
-    #stageLive iframe { height:calc(100dvh - 64px); min-height:0; aspect-ratio:auto; }
+    #stageLive { max-width:none; }
+    #stageLive iframe, #stageLive webview { height:calc(100dvh - 64px); min-height:0; max-height:none; aspect-ratio:auto; }
   }
   #dock {
     display:flex; flex:none; background:var(--bar); border-top:1px solid var(--line);
@@ -702,16 +709,31 @@ try {
     var signature = liveChannel + "|" + stream.id;
     if (root.dataset.sig === signature) return;
     root.dataset.sig = signature;
-    var src = "https://www.youtube-nocookie.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=https://www.youtube-nocookie.com";
-    root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>';
+    var embed = "https://www.youtube-nocookie.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1";
+    var windows = window.elohim && window.elohim.platform === "windows";
+    if (windows) {
+      root.innerHTML = '<webview class="live-frame" src="' + embed + '" allowpopups partition="persist:elohim-live"></webview><div id="liveClick" title="Full screen"></div>';
+    } else {
+      var src = embed + "&origin=" + encodeURIComponent("https://www.youtube-nocookie.com");
+      root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>';
+    }
     var muteBtn = document.getElementById("liveMute");
     if (muteBtn) muteBtn.textContent = liveMuted ? "Sound" : "Mute";
     setTimeout(function () { ytCommand(liveMuted ? "mute" : "unMute"); }, 700);
   }
   function ytCommand(func) {
     var frame = document.querySelector("#screens iframe");
-    if (!frame || !frame.contentWindow) return;
-    frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: [] }), "*");
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: [] }), "*");
+      return;
+    }
+    var view = document.querySelector("#screens webview");
+    if (!view || !view.executeJavaScript) return;
+    var js = "";
+    if (func === "mute") js = "var v=document.querySelector('video'); if(v) v.muted=true;";
+    else if (func === "unMute") js = "var v=document.querySelector('video'); if(v){ v.muted=false; v.play(); }";
+    else if (func === "playVideo") js = "var v=document.querySelector('video'); if(v) v.play();";
+    if (js) view.executeJavaScript(js);
   }
   function setMute(muted) {
     liveMuted = muted;
@@ -1005,7 +1027,7 @@ try {
       paintLive();
       return;
     }
-    if (event.target.closest("#liveFull")) { goFull(); return; }
+    if (event.target.closest("#liveFull") || event.target.closest("#liveClick")) { goFull(); return; }
     if (event.target.closest("#liveMute")) { setMute(!liveMuted); return; }
     if (event.target.closest("#manageChannels")) {
       paintChannels();

@@ -53,27 +53,34 @@ html[data-theme="day"] .mx-note{
   visibility:visible!important;
 }
 
-/* Phone: shrink the desk so the full strip fits in Options */
-@media (max-width:720px){
+html[data-theme="day"] .now-title{color:#1c140c !important;}
+html[data-theme="day"] .now-sub{color:#5c5348 !important;}
+html[data-theme="day"] .sidebar,
+html[data-theme="day"] main,
+html[data-theme="day"] header,
+html[data-theme="day"] footer,
+html[data-theme="day"] .stage,
+html[data-theme="day"] .vscroll{
+  background:#fffaf3 !important;
+  color:#1c140c !important;
+}
+
+/* Phone: the whole strip stays on screen. No sideways swipe. */
+@media (max-width:900px){
   .settings-body{padding-left:10px!important;padding-right:10px!important}
-  .desk-block{padding:8px 4px!important}
-  .mx-body{gap:8px!important;padding:10px 6px!important;justify-content:center!important}
-  .mx-ch,.mx-fx{width:150px!important}
-  .mx-main{width:168px!important}
-  .k-dial{width:44px!important;height:44px!important}
-  .mx-fader{width:56px!important;height:150px!important}
-  .f-thumb{left:24px!important;width:28px!important;height:22px!important}
+  .desk-block{padding:8px 4px!important; overflow-x:hidden!important;}
+  .mx, .mx-body{overflow-x:hidden!important; touch-action:pan-y!important; max-width:100%!important;}
+  .mx-body{
+    gap:8px!important; padding:10px 6px!important; justify-content:center!important;
+    flex-wrap:wrap!important; transform:none!important; width:100%!important; margin:0!important;
+  }
+  .mx-ch,.mx-fx{width:104px!important}
+  .mx-main{width:120px!important}
+  .k-dial{width:42px!important;height:42px!important}
+  .k-cap{width:32px!important;height:32px!important}
+  .mx-fader{width:52px!important;height:120px!important}
+  .f-thumb{left:22px!important;width:26px!important;height:20px!important}
   .mx-head{padding:10px!important;gap:6px!important}
   .mx-title{font-size:14px!important;letter-spacing:.12em!important}
   .mx-pill,.mx-actions select{padding:6px 8px!important;font-size:11px!important;min-height:32px!important}
-}
-@media (max-width:420px){
-  .mx-body{
-    transform:scale(.86);
-    transform-origin:top center;
-    width:116%;
-    margin-left:-8%;
-  }
-  .mx-ch,.mx-fx{width:136px!important}
-  .mx-main{width:152px!important}
 }
