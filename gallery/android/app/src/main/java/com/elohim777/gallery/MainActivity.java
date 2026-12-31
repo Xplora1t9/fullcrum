@@ -44,6 +44,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private WebView web;
     private final Map<String, Uri> media = new LinkedHashMap<>();
+    private final Map<String, String> titles = new HashMap<>();
     private int seq = 1;
 
     @Override
@@ -58,7 +59,6 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Bridge(), "GalleryNative");
-        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -95,7 +95,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("window.galleryBack&&window.galleryBack()", value -> { });
+        web.evaluateJavascript(
+                "(function(){try{return window.galleryBack&&window.galleryBack()?'1':'0'}catch(e){return '0'}})()",
+                value -> {
+                    if (value == null || value.contains("0")) finish();
+                });
     }
 
     private void requestAccess() {
@@ -115,6 +119,22 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse thumb(Uri content) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                Bitmap bmp = getContentResolver().loadThumbnail(content, new android.util.Size(420, 420), null);
+                if (bmp != null) return jpegResponse(bmp);
+            } catch (Exception ignored) {
+            }
+        }
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, content);
+            Bitmap frame = retriever.getFrameAtTime(500000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame != null) return jpegResponse(frame);
+        } catch (Exception ignored) {
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) {}
+        }
         InputStream in = null;
         InputStream in2 = null;
         try {
@@ -147,6 +167,13 @@ public class MainActivity extends Activity {
             try { if (in != null) in.close(); } catch (Exception ignored) {}
             try { if (in2 != null) in2.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private WebResourceResponse jpegResponse(Bitmap bmp) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.JPEG, 72, bos);
+        bmp.recycle();
+        return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(bos.toByteArray()));
     }
 
     private InputStream openStream(Uri content) throws Exception {
@@ -287,19 +314,21 @@ public class MainActivity extends Activity {
         return "image";
     }
 
-    private String put(Uri uri) {
+    private String put(Uri uri, String name) {
         String id = "m" + (seq++);
         media.put(id, uri);
+        titles.put(id, name == null ? "media" : name);
         return id;
     }
 
-    private JSONObject item(String id, String name, String kind, String mime, String folder, long date, long size) throws Exception {
+    private JSONObject item(String id, String name, String kind, String mime, String folder, String path, long date, long size) throws Exception {
         JSONObject o = new JSONObject();
         o.put("id", id);
         o.put("name", name == null ? "media" : name);
         o.put("kind", kind);
         o.put("mime", mime == null ? "" : mime);
         o.put("folder", folder == null || folder.isEmpty() ? "Library" : folder);
+        o.put("path", path == null || path.isEmpty() ? (folder == null ? "Library" : folder) : path);
         o.put("date", date);
         o.put("size", size);
         return o;
@@ -414,19 +443,56 @@ public class MainActivity extends Activity {
     }
 
     private String scanLibrary() {
+        media.clear();
+        titles.clear();
+        seq = 1;
         JSONArray out = new JSONArray();
-        String[] proj = {
-                MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                MediaStore.Files.FileColumns.MIME_TYPE,
-                MediaStore.Files.FileColumns.SIZE,
-                MediaStore.Files.FileColumns.DATE_MODIFIED,
-                MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
-                MediaStore.Files.FileColumns.MEDIA_TYPE
-        };
-        String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + "=? OR "
-                + MediaStore.Files.FileColumns.MEDIA_TYPE + "=? OR "
-                + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        collect(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE, out, seen);
+        collect(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, out, seen);
+        collectRaw(out, seen);
+        return out.toString();
+    }
+
+    private void collect(Uri collection, int mediaType, JSONArray out, java.util.HashSet<String> seen) {
+        boolean modern = Build.VERSION.SDK_INT >= 29;
+        java.util.ArrayList<String> cols = new java.util.ArrayList<>();
+        cols.add(MediaStore.MediaColumns._ID);
+        cols.add(MediaStore.MediaColumns.DISPLAY_NAME);
+        cols.add(MediaStore.MediaColumns.MIME_TYPE);
+        cols.add(MediaStore.MediaColumns.SIZE);
+        cols.add(MediaStore.MediaColumns.DATE_MODIFIED);
+        cols.add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
+        if (modern) cols.add(MediaStore.MediaColumns.RELATIVE_PATH);
+        try (android.database.Cursor c = getContentResolver().query(
+                collection,
+                cols.toArray(new String[0]),
+                null,
+                null,
+                MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+            if (c == null) return;
+            int n = 0;
+            while (c.moveToNext() && n < 40000) {
+                long row = c.getLong(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                long size = c.getLong(3);
+                long date = c.getLong(4) * 1000L;
+                String bucket = c.getString(5);
+                String relative = modern && c.getColumnCount() > 6 ? c.getString(6) : null;
+                Uri uri = android.content.ContentUris.withAppendedId(collection, row);
+                if (!seen.add(uri.toString())) continue;
+                String path = folderPath(relative, bucket);
+                String id = put(uri, name);
+                out.put(item(id, name, kind(name, mime, mediaType), mime, leaf(path), path, date, size));
+                n++;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void collectRaw(JSONArray out, java.util.HashSet<String> seen) {
+        String sel = MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
@@ -434,34 +500,50 @@ public class MainActivity extends Activity {
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ?";
-        String[] args = {
-                String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
-                String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO),
-                "%.nef", "%.NEF", "%.dng", "%.cr2", "%.arw", "%.orf", "%.raf", "%.rw2"
+        String[] args = {"%.nef", "%.NEF", "%.dng", "%.cr2", "%.arw", "%.orf", "%.raf", "%.rw2"};
+        String[] proj = {
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.MIME_TYPE,
+                MediaStore.Files.FileColumns.SIZE,
+                MediaStore.Files.FileColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME
         };
         try (android.database.Cursor c = getContentResolver().query(
                 MediaStore.Files.getContentUri("external"),
-                proj, sel, args,
-                MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC")) {
-            if (c != null) {
-                int n = 0;
-                while (c.moveToNext() && n < 8000) {
-                    long row = c.getLong(0);
-                    String name = c.getString(1);
-                    String mime = c.getString(2);
-                    long size = c.getLong(3);
-                    long date = c.getLong(4) * 1000L;
-                    String folder = c.getString(5);
-                    int type = c.getInt(6);
-                    Uri uri = android.content.ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), row);
-                    String id = put(uri);
-                    out.put(item(id, name, kind(name, mime, type), mime, folder, date, size));
-                    n++;
-                }
+                proj, sel, args, MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC")) {
+            if (c == null) return;
+            while (c.moveToNext()) {
+                long row = c.getLong(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                long size = c.getLong(3);
+                long date = c.getLong(4) * 1000L;
+                String bucket = c.getString(5);
+                Uri uri = android.content.ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), row);
+                if (!seen.add(uri.toString())) continue;
+                String path = folderPath(null, bucket);
+                String id = put(uri, name);
+                out.put(item(id, name, kind(name, mime, 0), mime, leaf(path), path, date, size));
             }
         } catch (Exception ignored) {
         }
-        return out.toString();
+    }
+
+    private String folderPath(String relative, String bucket) {
+        if (relative != null) {
+            String trimmed = relative.replace('\\', '/');
+            while (trimmed.endsWith("/")) trimmed = trimmed.substring(0, trimmed.length() - 1);
+            if (!trimmed.isEmpty()) return trimmed;
+        }
+        if (bucket != null && !bucket.isEmpty()) return bucket;
+        return "Library";
+    }
+
+    private String leaf(String path) {
+        if (path == null || path.isEmpty()) return "Library";
+        int slash = path.lastIndexOf('/');
+        return slash >= 0 ? path.substring(slash + 1) : path;
     }
 
     private File[] statusDirs() {
@@ -486,9 +568,9 @@ public class MainActivity extends Activity {
                     if (!file.isFile()) continue;
                     String name = file.getName();
                     if (name.startsWith(".") || name.endsWith(".nomedia")) continue;
-                    String id = put(Uri.fromFile(file));
+                    String id = put(Uri.fromFile(file), name);
                     String folder = dir.getAbsolutePath().contains("w4b") ? "WhatsApp Business" : "WhatsApp";
-                    out.put(item(id, name, kind(name, guess(name), 0), guess(name), folder, file.lastModified(), file.length()));
+                    out.put(item(id, name, kind(name, guess(name), 0), guess(name), folder, folder, file.lastModified(), file.length()));
                 }
             }
         } catch (Exception ignored) {
@@ -520,7 +602,7 @@ public class MainActivity extends Activity {
                     long date = c.getLong(4) * 1000L;
                     int type = c.getInt(5);
                     Uri uri = android.content.ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), row);
-                    out.put(item(put(uri), name, kind(name, mime, type), mime, "Saved status", date, size));
+                    out.put(item(put(uri, name), name, kind(name, mime, type), mime, "Saved status", "Pictures/Elohim777", date, size));
                 }
             }
         } catch (Exception ignored) {
@@ -578,6 +660,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String savedStatuses() {
             return scanSaved();
+        }
+
+        @JavascriptInterface
+        public void playList(String json, int index, boolean loop, boolean earpiece) {
+            try {
+                JSONArray ids = new JSONArray(json);
+                java.util.ArrayList<String> uris = new java.util.ArrayList<>();
+                java.util.ArrayList<String> names = new java.util.ArrayList<>();
+                for (int i = 0; i < ids.length(); i++) {
+                    String id = ids.getString(i);
+                    Uri uri = media.get(id);
+                    if (uri == null) continue;
+                    uris.add(uri.toString());
+                    String title = titles.get(id);
+                    names.add(title == null ? "Video" : title);
+                }
+                if (uris.isEmpty()) return;
+                int start = index < 0 || index >= uris.size() ? 0 : index;
+                runOnUiThread(() -> {
+                    Intent intent = new Intent(MainActivity.this, PlayerActivity.class);
+                    intent.putStringArrayListExtra("uris", uris);
+                    intent.putStringArrayListExtra("names", names);
+                    intent.putExtra("index", start);
+                    intent.putExtra("loop", loop);
+                    intent.putExtra("earpiece", earpiece);
+                    startActivity(intent);
+                });
+            } catch (Exception ignored) {
+            }
         }
 
         @JavascriptInterface

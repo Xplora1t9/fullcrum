@@ -48,13 +48,13 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: gallery-android-1.3
-          name: Elohim 777 Gallery 1.3 for Android
+          tag_name: gallery-android-1.4
+          name: Elohim 777 Gallery 1.4 for Android
           body: |
-            Version 1.3.
-            Photo viewer with info, share, edit, favorite, rotate, and delete.
-            Video plays without cutting off the other app in split screen.
-            Raw files including NEF show the picture stored in the file.
-            Info lists the metadata on the file.
-            Settings cover sort, loop, playback memory, thumbnails, and WhatsApp save.
+            Version 1.4.
+            The library scan reads every photo and video folder.
+            Files is a folder browser.
+            Videos open in the player with next, previous, earpiece, and a window over other apps.
+            Thumbnails are generated for photos and videos.
+            Back leaves the screen you are on.
           files: elohim777-gallery.apk
