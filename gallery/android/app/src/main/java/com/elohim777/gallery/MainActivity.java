@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.media.ExifInterface;
+import android.media.MediaMetadataRetriever;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
@@ -99,10 +101,12 @@ public class MainActivity extends Activity {
     private void requestAccess() {
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
-                    || checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
+                    || checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{
                         android.Manifest.permission.READ_MEDIA_IMAGES,
-                        android.Manifest.permission.READ_MEDIA_VIDEO
+                        android.Manifest.permission.READ_MEDIA_VIDEO,
+                        android.Manifest.permission.ACCESS_MEDIA_LOCATION
                 }, 1);
             }
         } else if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -125,7 +129,14 @@ public class MainActivity extends Activity {
             opts.inSampleSize = Math.max(1, sample);
             in2 = openStream(content);
             Bitmap bmp = BitmapFactory.decodeStream(in2, null, opts);
-            if (bmp == null) return null;
+            if (bmp == null) {
+                try { if (in2 != null) in2.close(); in2 = null; } catch (Exception ignored) {}
+                InputStream raw = openStream(content);
+                byte[] jpg = embeddedJpeg(raw);
+                if (raw != null) raw.close();
+                if (jpg != null) return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(jpg));
+                return null;
+            }
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             bmp.compress(Bitmap.CompressFormat.JPEG, 72, bos);
             bmp.recycle();
@@ -144,6 +155,12 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse serveMedia(Uri content, WebResourceRequest request) throws Exception {
+        if (isRaw(content)) {
+            InputStream raw = openStream(content);
+            byte[] jpg = embeddedJpeg(raw);
+            if (raw != null) raw.close();
+            if (jpg != null) return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(jpg));
+        }
         String mime = getContentResolver().getType(content);
         if (mime == null || mime.isEmpty()) mime = guess(content.toString());
         AssetFileDescriptor afd = null;
@@ -263,7 +280,10 @@ public class MainActivity extends Activity {
                 || lower.endsWith(".orf") || lower.endsWith(".raf") || lower.endsWith(".rw2")) return "raw";
         if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO || (mime != null && mime.startsWith("video"))) return "video";
         if (lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") || lower.endsWith(".mov")
-                || lower.endsWith(".3gp") || lower.endsWith(".avi")) return "video";
+                || lower.endsWith(".3gp") || lower.endsWith(".avi") || lower.endsWith(".m4v")
+                || lower.endsWith(".ts") || lower.endsWith(".m2ts") || lower.endsWith(".mts")
+                || lower.endsWith(".flv") || lower.endsWith(".wmv") || lower.endsWith(".mpeg")
+                || lower.endsWith(".mpg") || lower.endsWith(".vob") || lower.endsWith(".f4v")) return "video";
         return "image";
     }
 
@@ -285,6 +305,113 @@ public class MainActivity extends Activity {
         return o;
     }
 
+    private boolean isRaw(Uri content) {
+        String name = "";
+        try (android.database.Cursor c = getContentResolver().query(
+                content,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+        } catch (Exception ignored) {
+        }
+        if (name.isEmpty() && content != null && content.getLastPathSegment() != null) {
+            name = content.getLastPathSegment();
+        }
+        String s = (name + (content == null ? "" : content.toString())).toLowerCase(Locale.US);
+        return s.endsWith(".nef") || s.endsWith(".cr2") || s.endsWith(".arw") || s.endsWith(".dng")
+                || s.endsWith(".orf") || s.endsWith(".raf") || s.endsWith(".rw2") || s.endsWith(".nrw")
+                || s.contains(".nef") || s.contains(".dng") || s.contains(".cr2") || s.contains(".arw");
+    }
+
+    private byte[] embeddedJpeg(InputStream in) throws IOException {
+        if (in == null) return null;
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        int total = 0;
+        while ((n = in.read(buf)) >= 0 && total < 12000000) {
+            all.write(buf, 0, n);
+            total += n;
+        }
+        byte[] data = all.toByteArray();
+        int start = -1;
+        for (int i = 0; i < data.length - 3; i++) {
+            if ((data[i] & 0xff) == 0xff && (data[i + 1] & 0xff) == 0xd8 && (data[i + 2] & 0xff) == 0xff) {
+                start = i;
+                break;
+            }
+        }
+        if (start < 0) return null;
+        int end = -1;
+        for (int i = data.length - 2; i > start; i--) {
+            if ((data[i] & 0xff) == 0xff && (data[i + 1] & 0xff) == 0xd9) {
+                end = i + 2;
+                break;
+            }
+        }
+        if (end < 0) return null;
+        byte[] jpg = new byte[end - start];
+        System.arraycopy(data, start, jpg, 0, jpg.length);
+        return jpg;
+    }
+
+    private void readExif(InputStream in, JSONObject o) {
+        if (in == null) return;
+        try {
+            ExifInterface exif = new ExifInterface(in);
+            putTag(o, "Camera", exif.getAttribute(ExifInterface.TAG_MAKE));
+            putTag(o, "Model", exif.getAttribute(ExifInterface.TAG_MODEL));
+            putTag(o, "Lens", exif.getAttribute(ExifInterface.TAG_LENS_MODEL));
+            putTag(o, "Taken", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL));
+            putTag(o, "Width", exif.getAttribute(ExifInterface.TAG_IMAGE_WIDTH));
+            if (!o.has("Width")) putTag(o, "Width", exif.getAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION));
+            putTag(o, "Height", exif.getAttribute(ExifInterface.TAG_IMAGE_LENGTH));
+            if (!o.has("Height")) putTag(o, "Height", exif.getAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION));
+            putTag(o, "Orientation", exif.getAttribute(ExifInterface.TAG_ORIENTATION));
+            putTag(o, "F number", exif.getAttribute(ExifInterface.TAG_F_NUMBER));
+            putTag(o, "Exposure", exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME));
+            putTag(o, "ISO", exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY));
+            putTag(o, "Focal length", exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH));
+            putTag(o, "White balance", exif.getAttribute(ExifInterface.TAG_WHITE_BALANCE));
+            putTag(o, "Flash", exif.getAttribute(ExifInterface.TAG_FLASH));
+            putTag(o, "Software", exif.getAttribute(ExifInterface.TAG_SOFTWARE));
+            putTag(o, "Artist", exif.getAttribute(ExifInterface.TAG_ARTIST));
+            putTag(o, "Copyright", exif.getAttribute(ExifInterface.TAG_COPYRIGHT));
+            float[] lat = new float[2];
+            if (exif.getLatLong(lat)) {
+                o.put("Latitude", String.valueOf(lat[0]));
+                o.put("Longitude", String.valueOf(lat[1]));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void readVideo(Uri uri, JSONObject o) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, uri);
+            putTag(o, "Duration ms", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            putTag(o, "Width", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            putTag(o, "Height", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            putTag(o, "Rotation", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            putTag(o, "Bitrate", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+            putTag(o, "Frame rate", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE));
+            putTag(o, "Codec", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE));
+            putTag(o, "Title", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE));
+            putTag(o, "Artist", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST));
+            putTag(o, "Album", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
+            putTag(o, "Date", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
+            putTag(o, "Location", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION));
+        } catch (Exception ignored) {
+        } finally {
+            try { r.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void putTag(JSONObject o, String key, String value) throws Exception {
+        if (value != null && !value.isEmpty() && !"null".equals(value)) o.put(key, value);
+    }
+
     private String scanLibrary() {
         JSONArray out = new JSONArray();
         String[] proj = {
@@ -301,11 +428,15 @@ public class MainActivity extends Activity {
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? OR "
                 + MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ?";
         String[] args = {
                 String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
                 String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO),
-                "%.nef", "%.NEF", "%.dng", "%.cr2"
+                "%.nef", "%.NEF", "%.dng", "%.cr2", "%.arw", "%.orf", "%.raf", "%.rw2"
         };
         try (android.database.Cursor c = getContentResolver().query(
                 MediaStore.Files.getContentUri("external"),
@@ -313,7 +444,7 @@ public class MainActivity extends Activity {
                 MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC")) {
             if (c != null) {
                 int n = 0;
-                while (c.moveToNext() && n < 2500) {
+                while (c.moveToNext() && n < 8000) {
                     long row = c.getLong(0);
                     String name = c.getString(1);
                     String mime = c.getString(2);
@@ -336,6 +467,9 @@ public class MainActivity extends Activity {
         return new File[]{
                 new File("/storage/emulated/0/WhatsApp/Media/.Statuses"),
                 new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/.Statuses"),
+                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"),
+                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video"),
+                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Animated Gifs"),
                 new File("/storage/emulated/0/WhatsApp Business/Media/.Statuses"),
                 new File("/storage/emulated/0/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses")
         };
@@ -447,14 +581,75 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void play(String id) {
+            playWith(id, false, 0);
+        }
+
+        @JavascriptInterface
+        public void playVideo(String id, boolean loop, int posMs) {
+            playWith(id, loop, posMs);
+        }
+
+        private void playWith(String id, boolean loop, int posMs) {
             Uri uri = media.get(id);
             if (uri == null) return;
             runOnUiThread(() -> {
                 Intent intent = new Intent(MainActivity.this, PlayerActivity.class);
                 intent.setData(uri);
+                intent.putExtra("loop", loop);
+                intent.putExtra("pos", (long) Math.max(0, posMs));
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(intent);
             });
+        }
+
+        @JavascriptInterface
+        public String info(String id) {
+            Uri uri = media.get(id);
+            JSONObject o = new JSONObject();
+            if (uri == null) return o.toString();
+            try {
+                o.put("Location", uri.toString());
+                if (isRaw(uri)) {
+                    InputStream raw = openStream(uri);
+                    byte[] jpg = embeddedJpeg(raw);
+                    if (raw != null) raw.close();
+                    if (jpg != null) readExif(new ByteArrayInputStream(jpg), o);
+                } else {
+                    String mime = getContentResolver().getType(uri);
+                    if (mime != null && mime.startsWith("video")) readVideo(uri, o);
+                    else {
+                        InputStream in = openStream(uri);
+                        readExif(in, o);
+                        if (in != null) in.close();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public boolean remove(String id) {
+            Uri uri = media.get(id);
+            if (uri == null) return false;
+            try {
+                if (Build.VERSION.SDK_INT >= 30 && !"file".equals(uri.getScheme())) {
+                    android.app.PendingIntent pi = MediaStore.createDeleteRequest(
+                            getContentResolver(), java.util.Collections.singletonList(uri));
+                    runOnUiThread(() -> {
+                        try {
+                            startIntentSenderForResult(pi.getIntentSender(), 91, null, 0, 0, 0);
+                        } catch (Exception ignored) {}
+                    });
+                    media.remove(id);
+                    return true;
+                }
+                int n = getContentResolver().delete(uri, null, null);
+                if (n > 0) media.remove(id);
+                return n > 0;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface

@@ -713,14 +713,13 @@ try {
     var embed = "https://www.youtube-nocookie.com/embed/" + stream.id + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1";
     var src = embed;
     if (windows) {
-      src = "https://www.youtube.com/embed/" + stream.id
-        + "?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin="
-        + encodeURIComponent("https://com.elohim777.monitor");
+      root.innerHTML = '<webview title="' + esc(stream.name) + ' live" src="https://www.youtube-nocookie.com/embed/' + stream.id
+        + '?autoplay=1&mute=1&playsinline=1&rel=0" allowpopups httpreferrer="https://www.youtube-nocookie.com/" partition="persist:elohim-live"></webview>'
+        + '<div id="liveClick" title="Full screen"></div>';
     } else {
       src = embed + "&origin=" + encodeURIComponent("https://www.youtube-nocookie.com");
+      root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
     }
-    root.innerHTML = '<iframe title="' + esc(stream.name) + ' live" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>'
-      + (windows ? '<div id="liveClick" title="Full screen"></div>' : '');
     var muteBtn = document.getElementById("liveMute");
     if (muteBtn) muteBtn.textContent = liveMuted ? "Sound" : "Mute";
     setTimeout(function () { ytCommand(liveMuted ? "mute" : "unMute"); }, 700);

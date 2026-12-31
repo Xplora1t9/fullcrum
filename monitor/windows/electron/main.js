@@ -124,11 +124,8 @@ app.whenReady().then(async () => {
   ses.webRequest.onBeforeSendHeaders(ytFilter, (details, callback) => {
     const headers = { ...details.requestHeaders };
     headers["User-Agent"] = chromeUA;
-    // YouTube error 153: the player must see who embedded it. The page is local,
-    // so name this app. Do not claim the page is YouTube.
-    headers.Referer = "https://com.elohim777.monitor/";
-    delete headers.Origin;
-    delete headers.origin;
+    const referer = headers.Referer || headers.referer;
+    if (!referer) headers.Referer = "https://www.youtube-nocookie.com/";
     callback({ requestHeaders: headers });
   });
 
