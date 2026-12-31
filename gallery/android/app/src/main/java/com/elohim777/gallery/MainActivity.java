@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
             ExifInterface exif = new ExifInterface(in);
             putTag(o, "Camera", exif.getAttribute(ExifInterface.TAG_MAKE));
             putTag(o, "Model", exif.getAttribute(ExifInterface.TAG_MODEL));
-            putTag(o, "Lens", exif.getAttribute(ExifInterface.TAG_LENS_MODEL));
+            putTag(o, "Lens", exif.getAttribute("LensModel"));
             putTag(o, "Taken", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL));
             putTag(o, "Width", exif.getAttribute(ExifInterface.TAG_IMAGE_WIDTH));
             if (!o.has("Width")) putTag(o, "Width", exif.getAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION));
@@ -370,7 +370,8 @@ public class MainActivity extends Activity {
             putTag(o, "Orientation", exif.getAttribute(ExifInterface.TAG_ORIENTATION));
             putTag(o, "F number", exif.getAttribute(ExifInterface.TAG_F_NUMBER));
             putTag(o, "Exposure", exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME));
-            putTag(o, "ISO", exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY));
+            putTag(o, "ISO", exif.getAttribute("PhotographicSensitivity"));
+            if (!o.has("ISO")) putTag(o, "ISO", exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS));
             putTag(o, "Focal length", exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH));
             putTag(o, "White balance", exif.getAttribute(ExifInterface.TAG_WHITE_BALANCE));
             putTag(o, "Flash", exif.getAttribute(ExifInterface.TAG_FLASH));
