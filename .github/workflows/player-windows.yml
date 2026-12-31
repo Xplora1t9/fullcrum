@@ -40,16 +40,16 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: player-windows-1.9
+          name: player-windows-1.10
           path: ${{ runner.temp }}/out/*.exe
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: player-windows-1.9
-          name: Elohim 777 Player 1.9 for Windows
+          tag_name: player-windows-1.10
+          name: Elohim 777 Player 1.10 for Windows
           body: |
-            Version 1.9 for Windows.
-            Day theme list is white. Title and artist show while a song plays.
-            Slide the bar up for the queue. The mixer fits the window and does not slide sideways.
+            Version 1.10 for Windows.
+            The start page keeps the song on the right: previous, play, next, and the queue.
+            Tap a line in that list to play it.
           files: ${{ runner.temp }}/out/*.exe

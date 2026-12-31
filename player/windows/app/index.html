@@ -457,6 +457,25 @@
   .home-choices b{font-family:'Cinzel',serif; font-size:22px; font-weight:500;}
   .home-choices span, .home-quiet{color:var(--parchment-dim); font-size:13px;}
   .home-quiet{align-self:flex-start; min-height:44px; padding:0 14px; background:transparent;}
+  .home-now{display:none;}
+  @media (min-width:980px){
+    .home-desk{display:grid; grid-template-columns:minmax(280px,440px) minmax(280px,1fr); align-items:center; gap:36px; justify-content:stretch;}
+    .home-side{display:flex; flex-direction:column; justify-content:center; gap:22px; min-width:0;}
+    .home-now{display:flex; flex-direction:column; min-width:0; min-height:0; max-height:calc(100dvh - 140px); padding:18px 18px 12px; border:1px solid var(--line); border-radius:18px; background:var(--panel);}
+    .hn-title{font-family:'Cinzel',serif; font-size:28px; line-height:1.1; margin-top:8px;}
+    .hn-sub{color:var(--parchment-dim); font-size:13px; margin:6px 0 12px; min-height:1.2em;}
+    .hn-time{display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; font-size:12px;}
+    .hn-time input{flex:1;}
+    .hn-keys{display:flex; gap:8px; margin:12px 0;}
+    .hn-keys button{flex:1; min-height:40px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--parchment); font:inherit; cursor:pointer;}
+    .hn-keys button:first-child, .hn-keys button:last-child{flex:0 0 auto; padding:0 16px;}
+    .hn-queue{flex:1; min-height:120px; overflow:auto; border-top:1px solid var(--line); margin-top:4px;}
+    .hn-row{display:flex; gap:10px; width:100%; text-align:left; padding:8px 4px; border:none; border-bottom:1px solid var(--line); background:transparent; color:inherit; font:inherit; cursor:pointer;}
+    .hn-row.on{color:var(--sun-gold);}
+    .hn-row b{display:block; font-weight:600; font-size:13px;}
+    .hn-row span{display:block; color:var(--parchment-dim); font-size:12px;}
+    .hn-n{width:22px; flex:0 0 22px; color:var(--parchment-dim); font-size:12px; padding-top:2px;}
+  }
   @media (max-width:820px){
     body.mode-library .sidebar{order:0; height:auto; flex:1; min-height:0; overflow:hidden; border-top:none;}
     body.mode-now .stage{display:flex;}
@@ -506,7 +525,7 @@
         <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dd3e0"/><stop offset="1" stop-color="#5b7fd6"/></linearGradient>
       </defs>
     </svg>
-    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.9</div></div>
+    <div><h1>ELOHIM 777</h1><div class="sub">Twin Suns · 1.10</div></div>
   </div>
   <div class="head-actions">
     <button class="load-btn" id="pickFolder">
@@ -531,14 +550,28 @@
 
     <section class="view on" id="view-home">
       <div class="home-desk">
-        <p class="home-kicker">Library</p>
-        <h2>Where to</h2>
-        <div class="home-choices" id="homeChoices">
-          <button type="button" data-go="library"><b>All songs</b><span id="homeSongs">Every track, once you open it</span></button>
-          <button type="button" data-go="lists"><b>Playlists</b><span id="homeLists">Your lists, recently played, most played</span></button>
-          <button type="button" data-go="queue"><b>Queue</b><span id="homeQueue">What is lined up</span></button>
+        <div class="home-side">
+          <p class="home-kicker">Library</p>
+          <h2>Where to</h2>
+          <div class="home-choices" id="homeChoices">
+            <button type="button" data-go="library"><b>All songs</b><span id="homeSongs">Every track, once you open it</span></button>
+            <button type="button" data-go="lists"><b>Playlists</b><span id="homeLists">Your lists, recently played, most played</span></button>
+            <button type="button" data-go="queue"><b>Queue</b><span id="homeQueue">What is lined up</span></button>
+          </div>
+          <button type="button" class="home-quiet" data-go="files">Folders</button>
         </div>
-        <button type="button" class="home-quiet" data-go="files">Folders</button>
+        <aside class="home-now" id="homeNow">
+          <p class="home-kicker">Now playing</p>
+          <div class="hn-title" id="hnTitle">Nothing playing</div>
+          <div class="hn-sub" id="hnArtist">Open a song and it stays here</div>
+          <div class="hn-time"><span id="hnCur">0:00</span><input id="hnSeek" type="range" min="0" max="100" value="0"><span id="hnDur">0:00</span></div>
+          <div class="hn-keys">
+            <button type="button" id="hnPrev">Previous</button>
+            <button type="button" id="hnPlay">Play</button>
+            <button type="button" id="hnNext">Next</button>
+          </div>
+          <div class="hn-queue" id="hnQueue"></div>
+        </aside>
       </div>
     </section>
     <section class="view" id="view-library">
@@ -1416,6 +1449,13 @@
     $('#curTime').textContent = fmtTime(cur);
     $('#durTime').textContent = isFinite(dur) ? fmtTime(dur) : '0:00';
     $('#timeEnds').textContent = 'Start 0:00 · End ' + (isFinite(dur) ? fmtTime(dur) : '—');
+    const hc = $('#hnCur'); if(hc) hc.textContent = fmtTime(cur);
+    const hd = $('#hnDur'); if(hd) hd.textContent = isFinite(dur) ? fmtTime(dur) : '0:00';
+    const hs = $('#hnSeek');
+    if(hs && document.activeElement !== hs){
+      const pct = dur ? cur / dur * 100 : 0;
+      hs.value = pct;
+    }
   }
   function buildShuffle(){
     const cur = queue[qpos];
@@ -1856,6 +1896,36 @@
     if(lists) lists.textContent = playlists.length ? plural(playlists.length, 'list') : 'Your lists, recently played, most played';
     const queued = $('#homeQueue');
     if(queued) queued.textContent = queue.length ? plural(queue.length, 'in line') : 'What is lined up';
+    paintHomeNow();
+  }
+  function paintHomeNow(){
+    const title = $('#hnTitle');
+    if(!title) return;
+    const t = byId.get(queue[qpos]);
+    title.textContent = t ? prettyTitle(t.title) : 'Nothing playing';
+    const who = $('#hnArtist');
+    if(who) who.textContent = t ? (t.artist || 'Unknown artist') : 'Open a song and it stays here';
+    const play = $('#hnPlay');
+    if(play) play.textContent = audio.paused ? 'Play' : 'Pause';
+    const box = $('#hnQueue');
+    if(!box) return;
+    box.innerHTML = '';
+    if(!queue.length){
+      box.innerHTML = '<div class="hn-sub">The queue will list here. Tap a line to play it.</div>';
+      return;
+    }
+    queue.forEach((id, i) => {
+      const song = byId.get(id);
+      if(!song) return;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'hn-row' + (i === qpos ? ' on' : '');
+      const name = String(prettyTitle(song.title)).replace(/[&<>]/g, c => ({'&':'&','<':'<','>':'>'}[c]));
+      const artist = String(song.artist || 'Unknown artist').replace(/[&<>]/g, c => ({'&':'&','<':'<','>':'>'}[c]));
+      row.innerHTML = '<span class="hn-n">'+(i+1)+'</span><span><b>'+name+'</b><span>'+artist+'</span></span>';
+      row.addEventListener('click', () => { qpos = i; loadCurrent(true); });
+      box.appendChild(row);
+    });
   }
   const DESK_LABEL = {home:'Library', library:'All songs', lists:'Playlists', queue:'Queue', files:'Folders'};
   function setView(next){
@@ -1876,8 +1946,18 @@
   $('#chooseBtn').addEventListener('click', () => window.playerBack());
   $('#view-home').addEventListener('click', e => {
     const b = e.target.closest('[data-go]');
-    if(!b) return;
+    if(!b || e.target.closest('.home-now')) return;
     setView(b.getAttribute('data-go'));
+  });
+  const hnPrev = $('#hnPrev');
+  const hnNext = $('#hnNext');
+  const hnPlay = $('#hnPlay');
+  const hnSeek = $('#hnSeek');
+  if(hnPrev) hnPrev.addEventListener('click', stepPrev);
+  if(hnNext) hnNext.addEventListener('click', () => stepNext(false));
+  if(hnPlay) hnPlay.addEventListener('click', () => $('#playBtn').click());
+  if(hnSeek) hnSeek.addEventListener('input', e => {
+    if(audio.duration) audio.currentTime = e.target.value / 100 * audio.duration;
   });
   $('#search').addEventListener('input', renderLibrary);
 
@@ -2054,12 +2134,12 @@
     const label = ['off','all','one'][repeatMode]; b.title = 'Repeat: ' + label; toast('Repeat: ' + label);
     savePL();
   });
-  audio.addEventListener('play', () => { $('#playIcon').innerHTML = PATH_PAUSE; startViz(); nativePlayState(); });
+  audio.addEventListener('play', () => { $('#playIcon').innerHTML = PATH_PAUSE; startViz(); nativePlayState(); paintHomeNow(); });
   audio.addEventListener('error', () => {
     if(window._native) return;
     toast('This track would not play');
   });
-  audio.addEventListener('pause', () => { $('#playIcon').innerHTML = PATH_PLAY; nativePlayState(); });
+  audio.addEventListener('pause', () => { $('#playIcon').innerHTML = PATH_PLAY; nativePlayState(); paintHomeNow(); });
   audio.addEventListener('ended', () => {
     if(repeatMode === 2){ audio.currentTime = 0; audio.play().catch(() => {}); return; }
     stepNext(true);
