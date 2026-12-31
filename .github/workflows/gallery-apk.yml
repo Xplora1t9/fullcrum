@@ -48,12 +48,11 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: gallery-android-1.5
-          name: Elohim 777 Gallery 1.5 for Android
+          tag_name: gallery-android-1.6
+          name: Elohim 777 Gallery 1.6 for Android
           body: |
-            Version 1.5.
-            The start page is Albums, Folders, Photos, and Videos.
-            Hold a photo to mark it, then tap more. Copy and move into a folder.
-            Videos pause when you leave, unless the small window is on.
-            WhatsApp status only reads the status folder, so it no longer hangs.
+            Version 1.6.
+            Photos open as a slideshow. The bars stay hidden while you swipe.
+            A large photo is reduced before it is shown, and the next one is ready.
+            Video keys sit in a small row at the bottom. Swipe to the next video.
           files: elohim777-gallery.apk

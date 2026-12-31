@@ -67,7 +67,8 @@
   .vbar{display:flex; align-items:center; gap:8px; padding:10px 12px; color:#f6e7db}
   .stage{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative}
   .stage .frame{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition:transform .32s ease; will-change:transform}
-  .stage img,.stage video{max-width:100%; max-height:100%; object-fit:contain}
+  .stage img,.stage video{max-width:100%; max-height:100%; object-fit:contain; transition:opacity .16s ease}
+  .viewer.clean .vbar, .viewer.clean .controls{opacity:0; pointer-events:none}
   .controls{padding:4px 8px 10px; color:#f6e7db}
   .ibar{display:flex; justify-content:space-around; align-items:center; gap:2px}
   .ibar button{min-width:48px; min-height:52px; color:#f6e7db; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:10px; letter-spacing:.03em}
@@ -629,7 +630,7 @@
       + sw('keepAwake','Keep the screen on','While a photo or video is open.')
       + '<div class="grouptitle">Codecs</div>'
       + '<div class="set"><span>Video: mp4, m4v, webm, mkv, mov, 3gp, avi, mpeg, ts, m2ts, flv, wmv, vob. Image: jpg, png, webp, gif, heic, avif, tiff, bmp. Raw: nef, cr2, arw, dng, orf, raf, rw2, nrw. Info reads camera, lens, exposure, GPS, and video size when the file has them.</span></div>'
-      + '<div class="set"><span>Gallery 1.5</span></div>';
+      + '<div class="set"><span>Gallery 1.6</span></div>';
     $('cols').value = String(settings.cols);
     $('sort').value = settings.sort || 'date';
     host.querySelectorAll('.toggle').forEach(function(btn){
@@ -664,6 +665,14 @@
     viewerIndex = index || 0;
     if(!viewerList.length) return;
     openItem(viewerList[viewerIndex]);
+    warm(viewerIndex + 1);
+    warm(viewerIndex - 1);
+  }
+  function warm(index){
+    var item = viewerList[index];
+    if(!item || item.kind === 'video' || item.blobUrl) return;
+    var im = new Image();
+    im.src = srcOf(item) + '?view=1';
   }
   function stepView(dir){
     if(!viewerList.length) return;
@@ -671,6 +680,9 @@
     if(viewerIndex < 0) viewerIndex = viewerList.length - 1;
     if(viewerIndex >= viewerList.length) viewerIndex = 0;
     openItem(viewerList[viewerIndex], dir);
+    warm(viewerIndex + 1);
+    warm(viewerIndex - 1);
+    warm(viewerIndex + 2);
   }
   function openItem(item, dir){
     if(item.kind === 'video' && native && native.playList){
@@ -682,7 +694,7 @@
       return;
     }
     $('viewer').classList.add('on');
-    $('viewer').classList.remove('clean');
+    $('viewer').classList.add('clean');
     $('vtitle').textContent = item.name;
     var stage = $('stage');
     var controls = $('vcontrols');
@@ -754,8 +766,10 @@
       controls.appendChild(bar);
     } else {
       var img = document.createElement('img');
-      img.src = srcOf(item) + (item.blobUrl ? '' : '?view=1');
       img.alt = item.name;
+      img.style.opacity = '0';
+      img.onload = function(){ img.style.opacity = '1'; };
+      img.src = srcOf(item) + (item.blobUrl ? '' : '?view=1');
       var turn = 0;
       frame.appendChild(img);
       var bar = document.createElement('div');
@@ -979,21 +993,28 @@
     swipeX = e.changedTouches[0].clientX;
     swipeY = e.changedTouches[0].clientY;
   }, {passive:true});
+  var hideChrome;
+  function peekChrome(){
+    $('viewer').classList.remove('clean');
+    clearTimeout(hideChrome);
+    hideChrome = setTimeout(function(){ if($('viewer').classList.contains('on')) $('viewer').classList.add('clean'); }, 1400);
+  }
   $('stage').addEventListener('touchend', function(e){
     var dx = e.changedTouches[0].clientX - swipeX;
     var dy = e.changedTouches[0].clientY - swipeY;
-    if(Math.abs(dx) < 28 && Math.abs(dy) < 28){
+    if(Math.abs(dx) < 36 && Math.abs(dy) < 36){
       touchUsed = true;
-      if($('stage').querySelector('img')) $('viewer').classList.toggle('clean');
+      peekChrome();
       return;
     }
-    if(Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+    if(Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+    $('viewer').classList.add('clean');
     stepView(dx < 0 ? 1 : -1);
   }, {passive:true});
   $('stage').addEventListener('click', function(e){
     if(touchUsed){ touchUsed = false; return; }
     if(e.target.closest && e.target.closest('video,button')) return;
-    if($('stage').querySelector('img')) $('viewer').classList.toggle('clean');
+    peekChrome();
   });
   document.addEventListener('keydown', function(e){
     if(!$('viewer').classList.contains('on')) return;

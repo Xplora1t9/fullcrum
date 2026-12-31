@@ -126,9 +126,9 @@ public class MainActivity extends Activity {
         }
     };
 
-    private WebResourceResponse cached(String key, Bitmap bmp) {
+    private WebResourceResponse cached(String key, Bitmap bmp, int quality) {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        bmp.compress(Bitmap.CompressFormat.JPEG, 70, bos);
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, bos);
         bmp.recycle();
         byte[] bytes = bos.toByteArray();
         thumbCache.put(key, bytes);
@@ -139,14 +139,46 @@ public class MainActivity extends Activity {
         String key = "v:" + content;
         byte[] hit = thumbCache.get(key);
         if (hit != null) return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(hit));
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                Bitmap bmp = getContentResolver().loadThumbnail(content, new android.util.Size(1280, 1280), null);
-                if (bmp != null) return cached(key, bmp);
-            } catch (Exception ignored) {
-            }
-        }
+        Bitmap bmp = decodeEdge(content, 1280);
+        if (bmp != null) return cached(key, bmp, 62);
         return thumb(content);
+    }
+
+    private Bitmap decodeEdge(Uri content, int edge) {
+        InputStream in = null;
+        InputStream in2 = null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            in = openStream(content);
+            BitmapFactory.decodeStream(in, null, bounds);
+            int max = Math.max(bounds.outWidth, bounds.outHeight);
+            if (max <= 0) return null;
+            int sample = 1;
+            while (max / sample > edge) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = Math.max(1, sample);
+            in2 = openStream(content);
+            Bitmap bmp = BitmapFactory.decodeStream(in2, null, opts);
+            if (bmp == null) return null;
+            int big = Math.max(bmp.getWidth(), bmp.getHeight());
+            if (big > edge) {
+                float scale = edge / (float) big;
+                Bitmap smaller = Bitmap.createScaledBitmap(
+                        bmp,
+                        Math.max(1, Math.round(bmp.getWidth() * scale)),
+                        Math.max(1, Math.round(bmp.getHeight() * scale)),
+                        true);
+                bmp.recycle();
+                bmp = smaller;
+            }
+            return bmp;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { if (in != null) in.close(); } catch (Exception ignored) {}
+            try { if (in2 != null) in2.close(); } catch (Exception ignored) {}
+        }
     }
 
     private WebResourceResponse thumb(Uri content) {

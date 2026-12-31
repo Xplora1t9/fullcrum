@@ -6,9 +6,12 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -48,21 +51,33 @@ public class PlayerActivity extends Activity {
         earpiece = getIntent().getBooleanExtra("earpiece", false);
         if (index < 0 || index >= uris.size()) index = 0;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
+        PlayerView view = new PlayerView(this);
+        screen = view;
+        view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        view.setShowNextButton(true);
+        view.setShowPreviousButton(true);
+        view.setShowSubtitleButton(false);
+        view.setControllerShowTimeoutMs(900);
+        view.setControllerHideOnTouch(true);
+        view.setShutterBackgroundColor(0xFF000000);
+        root.addView(view, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(12, 18, 12, 8);
+        bar.setBackgroundColor(0x00000000);
+        bar.setPadding(4, 0, 4, 0);
         Button back = chip("Back");
         back.setOnClickListener(v -> finish());
         title = new TextView(this);
         title.setTextColor(0xFFF6E7DB);
-        title.setTextSize(15);
+        title.setTextSize(12);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setPadding(16, 0, 16, 0);
+        title.setPadding(6, 0, 6, 0);
         LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         Button ear = chip("Ear");
         ear.setOnClickListener(v -> {
@@ -84,18 +99,28 @@ public class PlayerActivity extends Activity {
         bar.addView(ear);
         bar.addView(fill);
         bar.addView(over);
-        root.addView(bar);
-
-        PlayerView view = new PlayerView(this);
-        screen = view;
-        view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
-        view.setShowNextButton(true);
-        view.setShowPreviousButton(true);
-        view.setShowSubtitleButton(true);
-        LinearLayout.LayoutParams stretch = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(view, stretch);
+        FrameLayout.LayoutParams barPlace = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        barPlace.bottomMargin = Math.round(56 * getResources().getDisplayMetrics().density);
+        root.addView(bar, barPlace);
         setContentView(root);
+
+        GestureDetector swipes = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent start, MotionEvent end, float vx, float vy) {
+                if (start == null || end == null || player == null) return false;
+                float dx = end.getX() - start.getX();
+                float dy = end.getY() - start.getY();
+                if (Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy)) return false;
+                if (dx < 0) player.seekToNext();
+                else player.seekToPrevious();
+                return true;
+            }
+        });
+        view.setOnTouchListener((v, event) -> {
+            swipes.onTouchEvent(event);
+            return false;
+        });
 
         java.util.ArrayList<MediaItem> items = new java.util.ArrayList<>();
         for (int i = 0; i < uris.size(); i++) {
@@ -121,6 +146,10 @@ public class PlayerActivity extends Activity {
             }
         });
         view.setPlayer(player);
+        view.post(() -> {
+            android.view.View coat = view.findViewById(androidx.media3.ui.R.id.exo_controller);
+            if (coat != null) coat.setBackgroundColor(0x00000000);
+        });
         if (!items.isEmpty()) {
             long resume = 0;
             if (index < uris.size()) {
@@ -137,9 +166,11 @@ public class PlayerActivity extends Activity {
     private Button chip(String label) {
         Button b = new Button(this);
         b.setText(label);
+        b.setTextSize(12);
         b.setAllCaps(false);
-        b.setTextColor(0xFF9EB7E2);
+        b.setTextColor(0xFFF6E7DB);
         b.setBackgroundColor(0x00000000);
+        b.setPadding(10, 4, 10, 4);
         return b;
     }
 
