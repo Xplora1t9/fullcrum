@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
                         Uri content = media.get(id);
                         if (content == null) return null;
                         if ("1".equals(url.getQueryParameter("thumb"))) return thumb(content);
+                        if ("1".equals(url.getQueryParameter("view"))) return viewSized(content);
                         return serveMedia(content, request);
                     }
                     String asset = path.startsWith("/") ? path.substring(1) : path;
@@ -116,6 +117,36 @@ public class MainActivity extends Activity {
         } else if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE}, 1);
         }
+    }
+
+    private final java.util.LinkedHashMap<String, byte[]> thumbCache = new java.util.LinkedHashMap<String, byte[]>(80, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, byte[]> eldest) {
+            return size() > 90;
+        }
+    };
+
+    private WebResourceResponse cached(String key, Bitmap bmp) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.JPEG, 70, bos);
+        bmp.recycle();
+        byte[] bytes = bos.toByteArray();
+        thumbCache.put(key, bytes);
+        return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(bytes));
+    }
+
+    private WebResourceResponse viewSized(Uri content) {
+        String key = "v:" + content;
+        byte[] hit = thumbCache.get(key);
+        if (hit != null) return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(hit));
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                Bitmap bmp = getContentResolver().loadThumbnail(content, new android.util.Size(1280, 1280), null);
+                if (bmp != null) return cached(key, bmp);
+            } catch (Exception ignored) {
+            }
+        }
+        return thumb(content);
     }
 
     private WebResourceResponse thumb(Uri content) {
@@ -550,9 +581,6 @@ public class MainActivity extends Activity {
         return new File[]{
                 new File("/storage/emulated/0/WhatsApp/Media/.Statuses"),
                 new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/.Statuses"),
-                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"),
-                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video"),
-                new File("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Animated Gifs"),
                 new File("/storage/emulated/0/WhatsApp Business/Media/.Statuses"),
                 new File("/storage/emulated/0/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses")
         };
@@ -561,6 +589,7 @@ public class MainActivity extends Activity {
     private String scanStatuses() {
         JSONArray out = new JSONArray();
         try {
+            java.util.ArrayList<File> found = new java.util.ArrayList<>();
             for (File dir : statusDirs()) {
                 File[] files = dir.listFiles();
                 if (files == null) continue;
@@ -568,10 +597,17 @@ public class MainActivity extends Activity {
                     if (!file.isFile()) continue;
                     String name = file.getName();
                     if (name.startsWith(".") || name.endsWith(".nomedia")) continue;
-                    String id = put(Uri.fromFile(file), name);
-                    String folder = dir.getAbsolutePath().contains("w4b") ? "WhatsApp Business" : "WhatsApp";
-                    out.put(item(id, name, kind(name, guess(name), 0), guess(name), folder, folder, file.lastModified(), file.length()));
+                    found.add(file);
                 }
+            }
+            found.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            int limit = Math.min(found.size(), 400);
+            for (int i = 0; i < limit; i++) {
+                File file = found.get(i);
+                String name = file.getName();
+                String id = put(Uri.fromFile(file), name);
+                String folder = file.getAbsolutePath().contains("w4b") ? "WhatsApp Business" : "WhatsApp";
+                out.put(item(id, name, kind(name, guess(name), 0), guess(name), folder, folder, file.lastModified(), file.length()));
             }
         } catch (Exception ignored) {
         }
@@ -610,35 +646,41 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
-    private void copyToGallery(Uri source, String name, boolean video) throws Exception {
+    private Uri copyToGallery(Uri source, String name, boolean video, String relative) throws Exception {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         String mime = video ? "video/mp4" : "image/jpeg";
         String lower = name.toLowerCase(Locale.US);
         if (lower.endsWith(".png")) mime = "image/png";
         if (lower.endsWith(".webp")) mime = "image/webp";
+        if (lower.endsWith(".gif")) mime = "image/gif";
         if (lower.endsWith(".mp4")) mime = "video/mp4";
         if (lower.endsWith(".3gp")) mime = "video/3gpp";
         if (lower.endsWith(".mkv")) mime = "video/x-matroska";
         if (lower.endsWith(".webm")) mime = "video/webm";
         values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        if (relative == null || relative.isEmpty()) relative = video ? "Movies/Elohim777" : "Pictures/Elohim777";
+        relative = relative.replace('\\', '/');
+        while (relative.startsWith("/")) relative = relative.substring(1);
+        if (!relative.endsWith("/")) relative = relative + "/";
         if (Build.VERSION.SDK_INT >= 29) {
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, video ? "Movies/Elohim777" : "Pictures/Elohim777");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
         }
         Uri collection = video
                 ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                 : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         Uri dest = getContentResolver().insert(collection, values);
-        if (dest == null) return;
+        if (dest == null) return null;
         InputStream in = "file".equals(source.getScheme())
                 ? new FileInputStream(source.getPath())
                 : getContentResolver().openInputStream(source);
         OutputStream out = getContentResolver().openOutputStream(dest);
-        byte[] buf = new byte[8192];
+        byte[] buf = new byte[65536];
         int n;
         while (in != null && out != null && (n = in.read(buf)) >= 0) out.write(buf, 0, n);
         if (in != null) in.close();
         if (out != null) out.close();
+        return dest;
     }
 
     public class Bridge {
@@ -772,9 +814,48 @@ public class MainActivity extends Activity {
             if (name == null) name = "status";
             boolean video = kind(name, "", 0).equals("video");
             try {
-                copyToGallery(uri, name, video);
+                copyToGallery(uri, name, video, null);
             } catch (Exception ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public void setFloat(boolean on) {
+            getSharedPreferences("gallery", MODE_PRIVATE).edit().putBoolean("float", on).apply();
+            if (!on) return;
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(MainActivity.this)) {
+                    Intent ask = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(ask);
+                }
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public int copyItems(String json, String folder, boolean move) {
+            int copied = 0;
+            try {
+                JSONArray ids = new JSONArray(json);
+                for (int i = 0; i < ids.length(); i++) {
+                    String id = ids.getString(i);
+                    Uri uri = media.get(id);
+                    if (uri == null) continue;
+                    String name = titles.get(id);
+                    if (name == null) name = "media";
+                    boolean video = "video".equals(kind(name, "", 0));
+                    Uri dest = copyToGallery(uri, name, video, folder);
+                    if (dest == null) continue;
+                    copied++;
+                    if (move) remove(id);
+                }
+            } catch (Exception ignored) {
+            }
+            return copied;
         }
 
         @JavascriptInterface
